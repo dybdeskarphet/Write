@@ -669,13 +669,14 @@ void DocumentList::pasteItem()
   for(int ii = 2; destinfo.exists(); ii++)
     destinfo = currDir.child(fstring("%s (%d)%s", srcinfo.baseName().c_str(), ii, suffix.c_str()));
   if(isMultiFileDoc(srcinfo))
-    copyDocument(srcinfo, destinfo, cutClipboard);
+    ok = copyDocument(srcinfo, destinfo, cutClipboard);
   else if(cutClipboard)
     ok = moveFile(srcinfo, destinfo);
   else
-    copyFile(srcinfo, destinfo);
+    ok = copyFile(srcinfo, destinfo);
   if(!ok) {
-    msgBar->setText(fstring(_("Error moving \"%s\""), srcinfo.fileName().c_str()).c_str());
+    msgBar->setText(fstring(cutClipboard ? _("Error moving \"%s\"") : _("Error copying \"%s\""),
+        srcinfo.fileName().c_str()).c_str());
     msgBar->setVisible();
   }
   refresh();
