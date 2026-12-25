@@ -49,7 +49,7 @@ Ticked means written and compiling, not tried.
 
 ## Notes
 
-- Fixes are committed on the `bugfixes` branch, one per commit.
-- `ulib/`, `usvg/` and `scribbletest/` are submodules of repos you don't own: their `write-fixes` branches need
-  to be pushed to your own forks before this branch can be cloned or built elsewhere.
+- Fixes are committed on `master`, one per commit.
+- `ulib/`, `usvg/` and `scribbletest/` point to your own forks, where the fixes are on the `write-fixes` branch.
+  Push those branches before `master`, or a clone can't fetch the submodules.
 - **The `usvg` fix must be kept with item 4**: without it, multi-file documents load as damaged.

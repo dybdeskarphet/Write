@@ -16,11 +16,11 @@
 	ignore = untracked
 [submodule "ulib"]
 	path = ulib
-	url = https://github.com/styluslabs/ulib.git
+	url = https://github.com/dybdeskarphet/ulib.git
 	ignore = untracked
 [submodule "usvg"]
 	path = usvg
-	url = https://github.com/styluslabs/usvg.git
+	url = https://github.com/dybdeskarphet/usvg.git
 	ignore = untracked
 [submodule "ugui"]
 	path = ugui
@@ -28,5 +28,5 @@
 	ignore = untracked
 [submodule "scribbletest"]
 	path = scribbletest
-	url = https://github.com/pbsurf/scribbletest.git
+	url = https://github.com/dybdeskarphet/scribbletest.git
 	ignore = untracked
