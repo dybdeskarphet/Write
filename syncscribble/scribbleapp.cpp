@@ -936,8 +936,8 @@ bool ScribbleApp::requestAndroidPermission()
       _("To open documents in shared folders, enable storage access for Write."), {_("OK"), _("Cancel")});
   if(choice != _("OK"))
     return false;
+  ScribbleApp::app->appSuspending();  // before A_REQ_PERM, which exits the process from the UI thread
   AndroidHelper::doAction(A_REQ_PERM);
-  ScribbleApp::app->appSuspending();
   finish();
   return true;
 }
