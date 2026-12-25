@@ -325,6 +325,24 @@ PenToolbar::PenToolbar() : Toolbar(widgetNode("#toolbar")), pen(Color::BLACK, 0)
   for(int ii = 0; ii < std::max(8, int(ScribbleApp::cfg->pens.size())); ++ii)
     menuSavePen->addItem(fstring("%d", ii+1).c_str(), [this, ii](){ if(onChanged) onChanged(SAVE_PEN | ii); });
   comboSavePen = overflowMenu->addSubmenu(_("Save Pen"), menuSavePen);
+  Menu* menuColors = createMenu(Menu::HORZ_LEFT, false);
+  for(const char* title : {"Light", "Dark", "Sepia", "My Colors"}) {
+    Button* item = menuColors->addItem(_(title), [this, title](){
+      for(const ColorScheme& scheme : ScribbleApp::cfg->colorSchemes()) {
+        if(strcmp(scheme.title, title) == 0)
+          setSchemeColors(scheme.pens);
+      }
+    });
+    if(strcmp(title, "My Colors") == 0)
+      myColorsItem = item;
+  }
+  menuColors->addItem(_("Save as My Colors"), [this](){
+    if(onSaveMyColors)
+      onSaveMyColors();
+    myColorsItem->setVisible(true);
+  });
+  myColorsItem->setVisible(*ScribbleApp::cfg->String("myColors", "") != '\0');
+  overflowMenu->addSubmenu(_("Pen Colors"), menuColors);
 
   overflowBtn = createToolbutton(SvgGui::useFile("icons/ic_menu_overflow.svg"), _("More Options"));
   overflowBtn->setMenu(overflowMenu);
@@ -411,6 +429,21 @@ void PenToolbar::reloadSaved()
 {
   parseSaved();
   rebuildGrids();
+  myColorsItem->setVisible(*ScribbleApp::cfg->String("myColors", "") != '\0');
+}
+
+void PenToolbar::setSchemeColors(const std::vector<Color>& colors)
+{
+  if(colors.empty())
+    return;
+  savedColors = colors;
+  rebuildGrids();
+  // switch current pen too, so we aren't left drawing e.g. black on dark paper
+  if(mode == PEN_MODE) {
+    Color color = colors.front();
+    colorPicker->setColor(color.setAlpha(pen.color.alpha()));  // keep highlighter translucent
+    updateColor();
+  }
 }
 
 void PenToolbar::rebuildGrids()

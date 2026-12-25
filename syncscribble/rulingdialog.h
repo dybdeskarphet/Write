@@ -2,6 +2,7 @@
 
 #include "ugui/widgets.h"
 #include "page.h"
+#include "scribbleconfig.h"
 
 class ScribbleDoc;
 class ColorEditBox;
@@ -29,6 +30,9 @@ private:
   SpinBox* spinLeftMargin;
   ColorEditBox* pageColorPicker;
   ColorEditBox* ruleColorPicker;
+  ComboBox* comboColors;
+  CheckBox* cbSchemePens;
+  std::vector<ColorScheme> schemes;
   CheckBox* cbApplyToAll;
   CheckBox* cbDocDefault;
   CheckBox* cbGlobalDefault;

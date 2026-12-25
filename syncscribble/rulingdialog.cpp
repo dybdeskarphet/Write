@@ -77,6 +77,20 @@ RulingDialog::RulingDialog(ScribbleDoc* doc) : Dialog(createDialogNode()), scrib
   pageColorPicker = createColorEditBox(false);
   ruleColorPicker = createColorEditBox();
 
+  // picking a scheme just sets the color pickers below, so colors can still be adjusted before OK
+  schemes = ScribbleApp::cfg->colorSchemes();
+  std::vector<std::string> schemeNames = {_("Current")};
+  for(const ColorScheme& scheme : schemes)
+    schemeNames.push_back(_(scheme.title));
+  comboColors = createComboBox(schemeNames);
+  comboColors->onChanged = [this](const char*){
+    int idx = comboColors->index() - 1;
+    pageColorPicker->setColor(idx < 0 ? props.color : schemes[idx].paper);
+    ruleColorPicker->setColor(idx < 0 ? Color(predefRulings[0][3]) : schemes[idx].rule);
+  };
+  cbSchemePens = createCheckBox();
+  cbSchemePens->setChecked(true);
+
   Widget* colorbtns = createRow({}, "0 0", "space-between");
   colorbtns->addWidget(createTitledColumn(_("Page Color"), pageColorPicker));
   colorbtns->addWidget(createTitledColumn(_("Rule Color"), ruleColorPicker));
@@ -109,6 +123,8 @@ RulingDialog::RulingDialog(ScribbleDoc* doc) : Dialog(createDialogNode()), scrib
   dialogBody->addWidget(createIndentRow(_("X Ruling"), spinXRuling));
   dialogBody->addWidget(createIndentRow(_("Y Ruling"), spinYRuling));
   dialogBody->addWidget(createIndentRow(_("Left Margin"), spinLeftMargin));
+  dialogBody->addWidget(createTitledRow(_("Color scheme"), comboColors));
+  dialogBody->addWidget(createIndentRow(_("Use its pen colors"), cbSchemePens));
   dialogBody->addWidget(colorbtns);
   const char* strapply = doc->numSelPages > 0 ? "Apply to selected pages" : "Apply to all existing pages";
   dialogBody->addWidget(createTitledRow(_(strapply), cbApplyToAll));
@@ -158,6 +174,10 @@ void RulingDialog::accept()
   //else if(!applyall && !docdefault && !globaldefault)
   //  props.ruleLayer = NULL;
   scribbleDoc->setPageProperties(&props, applyall, docdefault, globaldefault);
+
+  int scheme = comboColors->index() - 1;
+  if(scheme >= 0 && cbSchemePens->isChecked())
+    ScribbleApp::app->setPenColors(schemes[scheme].pens);
 }
 
 // predefined values (0th entry of each combo box is title, hence the decrement of index)
@@ -198,6 +218,6 @@ void RulingDialog::setRuleType(int index)
   spinXRuling->setValue(predefRulings[index][0]);
   spinYRuling->setValue(predefRulings[index][1]);
   spinLeftMargin->setValue(predefRulings[index][2]);
-  if(predefRulings[index][3] != 0)
+  if(predefRulings[index][3] != 0 && comboColors->index() <= 0)  // don't override color scheme
     ruleColorPicker->setColor(predefRulings[index][3]);
 }

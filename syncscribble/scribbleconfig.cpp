@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "scribbleconfig.h"
 #include "document.h"
+#include "usvg/svgparser.h"  // parseColor
 
 
 ScribbleConfig::ScribbleConfig() : upconfig(NULL)
@@ -245,6 +246,7 @@ void ScribbleConfig::init()
   // for pen toobar
   cfgS["savedColors"] = "black,red,green,blue";
   cfgS["savedWidths"] = "1.4, 2.4, 4.0, 8.0";
+  cfgS["myColors"] = "";  // paper, ruling, then pen colors as #AARRGGBB
 #if PLATFORM_IOS
   cfgS["iosBookmark0"] = "";  // security-scoped bookmark for most recent doc (base64 encoded)
 #endif
@@ -448,6 +450,38 @@ bool ScribbleConfig::importFile(const char* path)
   if(root.child("pen"))
     pens.clear();  // loadConfig() appends pens
   return loadConfig(root);
+}
+
+std::vector<ColorScheme> ScribbleConfig::colorSchemes() const
+{
+  auto argb = [](unsigned int c){ return Color::fromArgb(c); };
+  std::vector<ColorScheme> schemes = {
+    {"Light", argb(0xFFFFFFFF), argb(0x9F0000FF),
+        {argb(0xFF000000), argb(0xFFFF0000), argb(0xFF008000), argb(0xFF0000FF)}},
+    {"Dark", argb(0xFF202124), argb(0x608090B0),
+        {argb(0xFFF0F0F0), argb(0xFFFF7B72), argb(0xFF7EE787), argb(0xFF79C0FF)}},
+    {"Sepia", argb(0xFFF5ECD9), argb(0x60795548),
+        {argb(0xFF3E2C23), argb(0xFFA63A28), argb(0xFF4E6B3A), argb(0xFF2F4B6E)}}
+  };
+
+  std::vector<Color> mine;
+  for(auto& s : splitStringRef(String("myColors", ""), ',', true)) {
+    Color color = parseColor(s);
+    if(color.isValid())
+      mine.push_back(color);
+  }
+  if(mine.size() > 2)
+    schemes.push_back({"My Colors", mine[0], mine[1], std::vector<Color>(mine.begin() + 2, mine.end())});
+  return schemes;
+}
+
+void ScribbleConfig::saveMyColors(Color paper, Color rule, const std::vector<Color>& pens)
+{
+  auto hex = [](Color c){ return fstring("#%08X", c.argb()); };
+  std::string val = hex(paper) + "," + hex(rule);
+  for(Color c : pens)
+    val += "," + hex(c);
+  set("myColors", val.c_str());
 }
 
 // consider moving pen stuff into child class ... maybe BasicConfig -> ScribbleConfig

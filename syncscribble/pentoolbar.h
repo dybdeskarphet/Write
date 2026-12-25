@@ -38,6 +38,9 @@ public:
 
   void saveConfig(ScribbleConfig* cfg) const;
   void reloadSaved();  // after saved colors and widths have been changed in config
+  void setSchemeColors(const std::vector<Color>& colors);
+  std::function<void()> onSaveMyColors;
+  const std::vector<Color>& penColors() const { return savedColors; }
   void updateColor();
   void updateWidth();
   void updatePen();
@@ -67,6 +70,7 @@ private:
   Button* cbEphemeral;
   //Button* comboPressure;
   Button* comboSavePen;
+  Button* myColorsItem;
   ColorEditBox* colorPicker;
   SpinBox* spinWidth;
   Button* widthPreview;

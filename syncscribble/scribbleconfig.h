@@ -5,10 +5,19 @@
 #include <map>
 #include <list>
 #include <string>
+#include <vector>
 #include "pugixml.hpp"
 #include "scribblepen.h"
 
 struct ltstr { bool operator()(const char* s1, const char* s2) const { return strcmp(s1, s2) < 0; } };
+
+// a named set of paper, ruling line, and pen colors
+struct ColorScheme {
+  const char* title;
+  Color paper;
+  Color rule;
+  std::vector<Color> pens;
+};
 
 class ScribbleConfig {
   friend class ScribbleTest;
@@ -39,6 +48,9 @@ public:
   // settings file for copying to another device; secrets and device-specific state are left out
   bool exportFile(const char* path);
   bool importFile(const char* path);
+  // built-in color schemes, followed by the user's own if one has been saved
+  std::vector<ColorScheme> colorSchemes() const;
+  void saveMyColors(Color paper, Color rule, const std::vector<Color>& pens);
 
   ScribblePen* getPen(int num);
   void savePen(const ScribblePen& pen, int slot=-1);

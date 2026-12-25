@@ -82,6 +82,7 @@ public:
   void applyConfig();
   void exportSettings();
   void importSettings();
+  void setPenColors(const std::vector<Color>& colors);
   void resetDocPrefs();
   bool loadClippingsDoc();
   void setMode(int mode);

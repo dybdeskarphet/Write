@@ -279,6 +279,11 @@ void ScribbleApp::init()
 
   penToolbar = static_cast<PenToolbar*>(win->penToolbarAutoAdj->contents);
   penToolbar->onChanged = [this](int c){ penChanged(c); };
+  // "My Colors" is the current page's paper and ruling colors plus the pen toolbar colors
+  penToolbar->onSaveMyColors = [this](){
+    const PageProperties& props = activeArea()->getCurrPage()->props;
+    cfg->saveMyColors(props.color, props.ruleColor, penToolbar->penColors());
+  };
   overlayWidget = win->overlayWidget;
 
   loadConfig();
@@ -2277,6 +2282,12 @@ void ScribbleApp::openPreferences()
       messageBox(Warning, _("Error"), fstring(_("Error saving preferences to \"%s\""), cfgFile.c_str()));
     }
   });
+}
+
+void ScribbleApp::setPenColors(const std::vector<Color>& colors)
+{
+  if(penToolbar)
+    penToolbar->setSchemeColors(colors);
 }
 
 // make changes to global config take effect
