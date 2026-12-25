@@ -1,4 +1,5 @@
 #include <time.h>
+#include <sstream>
 #include "documentlist.h"
 #include "safewrite.h"
 
@@ -107,6 +108,20 @@ void DocumentList::createUI()
     setCurrDir(appstorage ? appstorage : "/sdcard/Android/data/com.styluslabs.writeqt/files");
   };
   driveMenu->addItem(privateDirBtn);
+  std::istringstream sdCards(AndroidHelper::removableStorage());
+  for(std::string root; std::getline(sdCards, root);) {
+    Button* sdBtn = createMenuItem(fstring("SD card (%s)", FSPath(root).fileName().c_str()).c_str());
+    sdBtn->onClicked = [this, root]() {
+      if(!ScribbleApp::hasAndroidPermission()) {
+        ScribbleApp::cfg->set("currFolder", (root + "/").c_str());  // so we open after restarting
+        if(!ScribbleApp::requestAndroidPermission())
+          ScribbleApp::cfg->set("currFolder", currDir.c_str());  // user canceled!
+      }
+      else
+        setCurrDir((root + "/").c_str());
+    };
+    driveMenu->addItem(sdBtn);
+  }
 #endif
   drivesBtn->setMenu(driveMenu);
   drivesBtn->setVisible(false);

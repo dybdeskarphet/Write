@@ -94,6 +94,21 @@ public class MainActivity extends com.styluslabs.ugui.MainActivity
       super.onNewIntent(intent);
   }
 
+  // roots of removable storage volumes (e.g. SD cards), one per line
+  public String removableStorage()
+  {
+    StringBuilder res = new StringBuilder();
+    for(File dir : getExternalFilesDirs(null)) {
+      if(dir == null || !Environment.isExternalStorageRemovable(dir))
+        continue;
+      String path = dir.getAbsolutePath();
+      int end = path.indexOf("/Android/data/");
+      if(end > 0)
+        res.append(path, 0, end).append('\n');
+    }
+    return res.toString();
+  }
+
   @Override
   protected boolean wantKey(int keyCode)
   {

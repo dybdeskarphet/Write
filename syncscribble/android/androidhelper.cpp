@@ -120,6 +120,19 @@ void AndroidHelper::getImage()
   fn.env->CallVoidMethod(fn.activity, fn.method_id);
 }
 
+// newline separated list of roots of removable storage volumes
+std::string AndroidHelper::removableStorage()
+{
+  AndroidMethod fn("removableStorage", "()Ljava/lang/String;");
+  if(!fn.method_id) return "";
+  jstring jres = (jstring)fn.env->CallObjectMethod(fn.activity, fn.method_id);
+  if(!jres) return "";
+  const char* res = fn.env->GetStringUTFChars(jres, 0);
+  std::string paths(res);
+  fn.env->ReleaseStringUTFChars(jres, res);
+  return paths;
+}
+
 // fns called from Java (on UI thread, so app must only be accessed on app thread)
 #define JNI_FN(ret, name) extern "C" JNIEXPORT ret JNICALL Java_com_styluslabs_writeqt_MainActivity_##name
 

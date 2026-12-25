@@ -1,6 +1,8 @@
 #ifndef ANDROIDHELPER_H
 #define ANDROIDHELPER_H
 
+#include <string>
+
 class ScribbleApp;
 
 class AndroidHelper
@@ -13,6 +15,7 @@ public:
   static void openUrl(const char* url);
   static void sendFile(const char* filename, const char* mimetype, const char* title);
   static void getImage();
+  static std::string removableStorage();
   static bool rawResourceToFile(const char* resname, const char* outfile);
 
   static ScribbleApp* mainWindowInst;
