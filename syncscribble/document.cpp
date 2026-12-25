@@ -388,7 +388,7 @@ bool Document::saveBgz(IOStream* outstrm, const char* thumb, saveflags_t flags)
 
   gzip_footer(zoutstrm, len, crc_32);
   // seek back to extra header region and write index (unless too long)
-  bgz_write_index(zoutstrm, blockInfo.data(), blockInfo.size() > MAX_BLOCK_INFO_COUNT ? 0 : blockInfo.size());
+  bgz_write_index(zoutstrm, blockInfo.data(), blockInfo.size() >= MAX_BLOCK_INFO_COUNT ? 0 : blockInfo.size());
 
   if(!outstrm->flush() || !outstrm->good())
     return fail();
