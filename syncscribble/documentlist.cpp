@@ -788,16 +788,20 @@ void DocumentList::newDoc()
   timeinfo = localtime(&rawtime);
   strftime(buffer, 80, ScribbleApp::cfg->String("newDocTitleFmt", "%b %e %Hh%M"), timeinfo);
 
-  std::string ext = currMode == SAVE_PDF ? "pdf" : docFileExt;
-  FSPath docinfo = currDir.child(&buffer[0] + ("." + ext));
+  // SAVE_DOC is also used to export settings, in which case fileExts is just "xml"
+  bool isExport = currMode == SAVE_DOC && !containsWord(fileExts.c_str(), docFileExt.c_str());
+  std::string ext = currMode == SAVE_PDF ? "pdf" : (isExport ? fileExts : docFileExt);
+  FSPath docinfo = currDir.child((isExport ? "write-settings" : &buffer[0]) + ("." + ext));
   // find available doc name
-  for(int ii = 2; docinfo.exists(); ii++)
-    docinfo = currDir.child(fstring(_("New Document %d.%s"), ii, ext.c_str()));
+  for(int ii = 2; docinfo.exists(); ii++) {
+    docinfo = currDir.child(isExport ? fstring("write-settings %d.%s", ii, ext.c_str())
+        : fstring(_("New Document %d.%s"), ii, ext.c_str()));
+  }
 
   //refresh();  renameItem(true);
   const char* title = _("New Document");
   if(currMode == SAVE_DOC)
-    title = _("Save Document");
+    title = isExport ? _("Export Settings") : _("Save Document");
   else if(currMode == SAVE_PDF)
     title = _("Save PDF");
   NewDocDialog dialog(title, docinfo, currMode == OPEN_DOC);

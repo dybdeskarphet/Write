@@ -2266,14 +2266,7 @@ void ScribbleApp::openPreferences()
   asyncDialog(new ConfigDialog(cfg), [this](int res) {
     if(res == Dialog::ACCEPTED) {
       // dialog accepted; note we still save config file if res == 0 (rejected)
-      loadConfig();
-      for(ScribbleDoc* doc : scribbleDocs)
-        doc->loadConfig(true);
-      bookmarkArea->loadConfig(cfg);
-      clippingDoc->loadConfig(true);
-      // destroy doc list so that it will be recreated with new settings
-      delete documentList;
-      documentList = NULL;
+      applyConfig();
     }
     else if(res == -1) {
       return;
@@ -2285,6 +2278,45 @@ void ScribbleApp::openPreferences()
     }
   });
 }
+
+// make changes to global config take effect
+void ScribbleApp::applyConfig()
+{
+  loadConfig();
+  for(ScribbleDoc* doc : scribbleDocs)
+    doc->loadConfig(true);
+  bookmarkArea->loadConfig(cfg);
+  clippingDoc->loadConfig(true);
+  // destroy doc list so that it will be recreated with new settings
+  delete documentList;
+  documentList = NULL;
+}
+
+#if !PLATFORM_IOS
+void ScribbleApp::exportSettings()
+{
+  saveConfig();  // include changes not yet written to config, e.g. saved pen colors
+  std::string filename = execDocumentList(DocumentList::SAVE_DOC, "xml");
+  if(!filename.empty() && !cfg->exportFile(filename.c_str()))
+    messageBox(Error, _("Export Settings"), _("Error saving settings. Please try a different folder."));
+}
+
+void ScribbleApp::importSettings()
+{
+  std::string filename = execDocumentList(DocumentList::CHOOSE_DOC, "xml");
+  if(filename.empty())
+    return;
+  if(!cfg->importFile(filename.c_str())) {
+    messageBox(Error, _("Import Settings"), _("This is not a Write settings file."));
+    return;
+  }
+  if(penToolbar)
+    penToolbar->reloadSaved();  // before saveConfig() can overwrite the imported colors
+  applyConfig();
+  if(!disableConfigSave && !cfg->saveConfigFile(cfgFile.c_str(), true))
+    messageBox(Warning, _("Error"), fstring(_("Error saving preferences to \"%s\""), cfgFile.c_str()));
+}
+#endif
 
 void ScribbleApp::resetDocPrefs()
 {

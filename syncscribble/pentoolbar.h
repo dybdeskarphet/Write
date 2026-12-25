@@ -37,6 +37,7 @@ public:
   enum Mode { PEN_MODE, BOOKMARK_MODE, SELECTION_MODE } mode = PEN_MODE;
 
   void saveConfig(ScribbleConfig* cfg) const;
+  void reloadSaved();  // after saved colors and widths have been changed in config
   void updateColor();
   void updateWidth();
   void updatePen();
@@ -57,6 +58,7 @@ public:
 
 private:
   void rebuildGrids();
+  void parseSaved();
   void updateWidthPicker(bool varw, bool chisel);
 
   Button* cbHighlight;

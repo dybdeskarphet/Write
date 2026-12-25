@@ -160,18 +160,9 @@ PenToolbar::PenToolbar() : Toolbar(widgetNode("#toolbar")), pen(Color::BLACK, 0)
 
   node->addClass("graybar");
 
-  const char* colorStr = ScribbleApp::cfg->String("savedColors", "black,red,green,blue");
-  auto colorStrSplit = splitStringRef(colorStr, ',', true);
-  for(auto& s : colorStrSplit) {
-    Color color = parseColor(s);
-    if(color.isValid())
-      savedColors.push_back(color);
-  }
-
   // I think we may want to increase size of circles or use a short stroke instead of circle
   preScale = ScribbleApp::getPreScale();
-  StringRef widthStr(ScribbleApp::cfg->String("savedWidths", "1.6,2.4,3.0,4.0"));
-  parseNumbersList(widthStr, savedWidths);
+  parseSaved();
 
   colorPalette = createPaletteWidget();
   widthPalette = createPaletteWidget();
@@ -397,6 +388,28 @@ PenToolbar::PenToolbar() : Toolbar(widgetNode("#toolbar")), pen(Color::BLACK, 0)
   });
 
   // populate color and width grids (rows)
+  rebuildGrids();
+}
+
+void PenToolbar::parseSaved()
+{
+  savedColors.clear();
+  const char* colorStr = ScribbleApp::cfg->String("savedColors", "black,red,green,blue");
+  auto colorStrSplit = splitStringRef(colorStr, ',', true);
+  for(auto& s : colorStrSplit) {
+    Color color = parseColor(s);
+    if(color.isValid())
+      savedColors.push_back(color);
+  }
+
+  savedWidths.clear();
+  StringRef widthStr(ScribbleApp::cfg->String("savedWidths", "1.6,2.4,3.0,4.0"));
+  parseNumbersList(widthStr, savedWidths);
+}
+
+void PenToolbar::reloadSaved()
+{
+  parseSaved();
   rebuildGrids();
 }
 

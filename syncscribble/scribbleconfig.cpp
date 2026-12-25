@@ -415,6 +415,41 @@ bool ScribbleConfig::saveConfigFile(const char* cfgfile, bool skipdefaults)
   return doc.save_file(PLATFORM_STR(cfgfile), "  ");
 }
 
+// secrets, file paths, and state specific to this device
+static void removeLocalSettings(pugi::xml_node root)
+{
+  static const char* local[] = {"syncUser", "syncPass", "mainWindowGeometry", "mainWindowState", "windowState",
+      "currFolder", "recentDocs", "screenDPI", "penType", "glRender", "lastUpdateCheck", "lastReviewPrompt",
+      "strokeCounter", "clippingDoc", "userFonts", "backupFilename", "iosBookmark0"};
+  for(const char* name : local) {
+    while(pugi::xml_node node = root.find_child_by_attribute("name", name))
+      root.remove_child(node);
+  }
+}
+
+bool ScribbleConfig::exportFile(const char* path)
+{
+  pugi::xml_document doc;
+  pugi::xml_node root = doc.append_child("map");
+  saveConfig(root);  // include defaults so that import reproduces all settings
+  removeLocalSettings(root);
+  return doc.save_file(PLATFORM_STR(path), "  ");
+}
+
+bool ScribbleConfig::importFile(const char* path)
+{
+  pugi::xml_document doc;
+  if(!doc.load_file(PLATFORM_STR(path)))
+    return false;
+  pugi::xml_node root = doc.child("map");
+  if(!root.first_child())
+    return false;
+  removeLocalSettings(root);
+  if(root.child("pen"))
+    pens.clear();  // loadConfig() appends pens
+  return loadConfig(root);
+}
+
 // consider moving pen stuff into child class ... maybe BasicConfig -> ScribbleConfig
 ScribblePen* ScribbleConfig::getPen(int num)
 {

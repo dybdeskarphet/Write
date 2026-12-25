@@ -196,6 +196,20 @@ void ConfigDialog::init()
         docresetbtn->onClicked = [mw](){ mw->resetDocPrefs(); };
         resetbtns->addWidget(docresetbtn);
         propGroups[group]->addWidget(resetbtns);
+#if !PLATFORM_IOS
+        // close dialog first (keeping changes for export), then show file chooser
+        Widget* cfgbtns = createRow({}, "5 0", "space-between");
+        cfgbtns->node->addClass("button-container");
+        Button* importbtn = createPushbutton(_("Import Settings"));
+        importbtn->onClicked = [mw, this](){ ScribbleApp* a = mw; finish(CANCELLED); a->importSettings(); };
+        cfgbtns->addWidget(importbtn);
+        Button* exportbtn = createPushbutton(_("Export Settings"));
+        exportbtn->onClicked = [mw, this](){ ScribbleApp* a = mw; accept(); finish(ACCEPTED); a->exportSettings(); };
+        cfgbtns->addWidget(exportbtn);
+        propGroups[group]->addWidget(cfgbtns);
+        allprops.push_back(importbtn);
+        importbtn->node->addClass("basic");
+#endif
         // for basic/adv prefs - note toggleAdvPrefs() shows/hides parent of widget in allprops
         allprops.push_back(appresetbtn);
         appresetbtn->node->addClass(pref.attribute("level").as_int(0) ? "basic" : "advanced");

@@ -36,6 +36,9 @@ public:
   bool loadConfigFile(const char* cfgfile);
   bool saveConfigFile(const char* cfgfile, bool skipdefaults = false);
   bool setConfigValue(const char* name, const char* val);
+  // settings file for copying to another device; secrets and device-specific state are left out
+  bool exportFile(const char* path);
+  bool importFile(const char* path);
 
   ScribblePen* getPen(int num);
   void savePen(const ScribblePen& pen, int slot=-1);

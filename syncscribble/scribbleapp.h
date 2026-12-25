@@ -79,6 +79,9 @@ public:
   void clipboardChange();
   void pasteClipboard();
   void openPreferences();
+  void applyConfig();
+  void exportSettings();
+  void importSettings();
   void resetDocPrefs();
   bool loadClippingsDoc();
   void setMode(int mode);
