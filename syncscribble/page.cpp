@@ -518,8 +518,11 @@ bool Page::loadSVGFile(const char* filename, bool delayload)
     loadStatus = NOT_LOADED;
     return FSPath(filename).exists();
   }
-  SvgDocument* doc = SvgParser().parseFile(fileName.c_str()); //pugi::parse_default | pugi::parse_comments);
-  loadStatus = doc && loadSVG(doc) ? LOAD_OK : LOAD_SVG_ERROR;
+  SvgParser parser;
+  SvgDocument* doc = parser.parseFile(fileName.c_str()); //pugi::parse_default | pugi::parse_comments);
+  // for a damaged (e.g. truncated) file, show what we could load, but flag page so it isn't saved over
+  const bool loaded = doc && loadSVG(doc);
+  loadStatus = loaded && !parser.hasErrors() ? LOAD_OK : LOAD_SVG_ERROR;
   return loadStatus == LOAD_OK;
 }
 

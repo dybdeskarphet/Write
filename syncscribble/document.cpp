@@ -408,9 +408,14 @@ bool Document::loadBgzPage(Page* page)
   MemStream inf_block(4 << 20);
   bool ok = bgz_read_block(minigz_io_t(*blockStream.get()), &blockInfo[page->blockIdx], minigz_io_t(inf_block));
 
-  SvgDocument* doc = SvgParser().parseString(
+  SvgParser parser;
+  SvgDocument* doc = parser.parseString(
       inf_block.data(), inf_block.size(), XmlStreamReader::BufferInPlace | XmlStreamReader::ParseDefault);
-  return doc && page->loadSVG(doc) && ok;
+  const bool loaded = doc && page->loadSVG(doc);
+  // loadSVG() sets LOAD_OK even if block is damaged (e.g. CRC mismatch), so page must be flagged here
+  if(!ok || !loaded || parser.hasErrors())
+    page->loadStatus = Page::LOAD_SVG_ERROR;
+  return page->loadStatus == Page::LOAD_OK;
 }
 
 Document::loadresult_t Document::loadBgzDoc(IOStream* instrm)
