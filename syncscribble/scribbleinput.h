@@ -70,7 +70,8 @@ public:
   // The original value of DETECTED_PEN was 10; everytime we make changes that allow for more specific
   //  pen detection, we should increment the value of DETECTED_PEN, which will result in detectPenType()
   //  being rerun once after user installs update
-  enum PenType {NO_PEN = 0, THINKPAD_PEN = 1, ICS_PEN = 2, SAMSUNG_PEN = 3, TEGRA_PEN = 4,
+  // fixed underlying type since the config value can be any int (-1 is used for a forced pen type)
+  enum PenType : int {NO_PEN = 0,THINKPAD_PEN = 1, ICS_PEN = 2, SAMSUNG_PEN = 3, TEGRA_PEN = 4,
                 REDETECT_PEN = 10, DETECTED_PEN = 11} penType;  // FORCED_PEN = -1,
 
   static int pressedKey;
