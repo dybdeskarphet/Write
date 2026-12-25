@@ -270,7 +270,11 @@ public class MainActivity extends com.styluslabs.ugui.MainActivity
   // called from app thread at end of ScribbleApp::init()
   public void processInitialIntent()
   {
-    runOnUiThread(new Runnable() { @Override public void run() { onNewIntent(getIntent()); } });
+    runOnUiThread(new Runnable() { @Override public void run() {
+      // don't replay the original intent if task is reopened from Recents after process was killed
+      if((getIntent().getFlags() & Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) == 0)
+        onNewIntent(getIntent());
+    } });
   }
 
   public void sendDocument(String filepath, String mimetype, String title)
