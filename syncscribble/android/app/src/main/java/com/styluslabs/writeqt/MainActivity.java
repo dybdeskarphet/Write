@@ -26,6 +26,8 @@ import android.content.pm.PackageManager;
 import androidx.core.content.FileProvider;
 import android.content.ClipboardManager;
 import android.content.ClipDescription;
+import android.graphics.Matrix;
+import android.media.ExifInterface;
 import android.provider.Settings;
 
 // common Android platform layer (ugui/platforms/android/)
@@ -290,12 +292,37 @@ public class MainActivity extends com.styluslabs.ugui.MainActivity
       opt.inSampleSize *= 2;
     } while(img == null && opt.inSampleSize <= 16);
     if(img != null && img.getWidth() > 0 && img.getHeight() > 0)
-      jniInsertImage(img, opt.outMimeType, fromintent);
+      jniInsertImage(applyOrientation(img, streamfactory), opt.outMimeType, fromintent);
     else {
       Toast.makeText(this, "Error opening image", Toast.LENGTH_SHORT).show();
       return false;
     }
     return true;
+  }
+
+  // cameras often store photos sideways, w/ the orientation in EXIF data, which BitmapFactory ignores
+  private Bitmap applyOrientation(Bitmap img, ImageInputStreamFactory streamfactory)
+  {
+    if(android.os.Build.VERSION.SDK_INT < 24)
+      return img;  // ExifInterface can't read from a stream
+    try(InputStream in = streamfactory.getStream()) {
+      Matrix m = new Matrix();
+      switch(new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+        case ExifInterface.ORIENTATION_FLIP_HORIZONTAL: m.setScale(-1, 1); break;
+        case ExifInterface.ORIENTATION_ROTATE_180: m.setRotate(180); break;
+        case ExifInterface.ORIENTATION_FLIP_VERTICAL: m.setScale(1, -1); break;
+        case ExifInterface.ORIENTATION_TRANSPOSE: m.setRotate(90); m.postScale(-1, 1); break;
+        case ExifInterface.ORIENTATION_ROTATE_90: m.setRotate(90); break;
+        case ExifInterface.ORIENTATION_TRANSVERSE: m.setRotate(270); m.postScale(-1, 1); break;
+        case ExifInterface.ORIENTATION_ROTATE_270: m.setRotate(270); break;
+        default: return img;
+      }
+      return Bitmap.createBitmap(img, 0, 0, img.getWidth(), img.getHeight(), m, true);
+    }
+    catch(Exception | OutOfMemoryError e) {
+      Log.v("applyOrientation", "Error rotating image: ", e);
+      return img;
+    }
   }
 
   @Override
