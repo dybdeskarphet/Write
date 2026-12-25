@@ -1,5 +1,6 @@
 #include "pugixml.hpp"
 #include "basics.h"
+#include "safewrite.h"
 #include "document.h"
 #include "strokebuilder.h"
 #include "usvg/svgparser.h"
@@ -282,12 +283,9 @@ bool Page::saveSVGFile(const char* filename)
   //  for writing will prevent us from reading from it!
   if(!ensureLoaded())
     return false;
-  FileStream file(filename, "wb");
-  if(!file.is_open())
-    return false;
-  saveSVG(file);
-  //file.close();  // FileStream closes on destruction, but we should call close and *check the return value*!
-  return true;
+  std::unique_ptr<FileStream> file(openForSave(filename));
+  SafeWrite safe;
+  return safe.begin(file.get()) && saveSVG(*file) && safe.commit();
 }
 
 // Document structure:

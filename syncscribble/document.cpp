@@ -200,8 +200,10 @@ bool Document::save(IOStream* outstrm, const char* thumb, saveflags_t flags)
       //  before (to ensure that blank pages get included); note that filenames start from 001 instead of 000
       std::string svgfile = fileinfo.basePath() + fstring("_page%03d.svg", pagenum+1);
       if(p->dirtyCount != 0 || flags & SAVE_FORCE || p->fileName != svgfile) {
-        ok = p->saveSVGFile(svgfile.c_str()) && ok;
-        p->fileName = svgfile;
+        // don't remember name if write failed, so that the page is written again on next save
+        const bool saved = p->saveSVGFile(svgfile.c_str());
+        p->fileName = saved ? svgfile : "";
+        ok = saved && ok;
       }
       // use relative path for link to file
       // we need to use pugixml to write filename to ensure it is properly escaped (&quot;, etc)
