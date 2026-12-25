@@ -310,6 +310,8 @@ LOCAL_CPPFLAGS := -std=c++14 -Wno-unused -Wno-error=format-security
 LOCAL_SRC_FILES := $(addprefix $(LOCAL_PATH)/, $(SOURCES))
 # libandroid needed for ANativeWindow_* fns
 LOCAL_LDLIBS := -lGLESv3 -lEGL -llog -ljnigraphics -landroid
+# align for devices w/ 16 KB pages (needed w/ NDK r27 and older)
+LOCAL_LDFLAGS += -Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384
 
 include $(BUILD_SHARED_LIBRARY)
 
