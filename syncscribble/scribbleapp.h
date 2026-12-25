@@ -243,6 +243,7 @@ private:
   std::string docShortName(const std::string& filename, int maxwidth=0);
   Clipboard* importExternalDoc(SvgDocument* doc);
   bool openExternalDoc();
+  void saveAsOrUnbind();
 #if PLATFORM_ANDROID
   Semaphore saveSem;
 #endif

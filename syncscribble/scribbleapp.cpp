@@ -1790,7 +1790,7 @@ bool ScribbleApp::doOpenDocument(IOStream* filestrm)
       auto choice = messageBox(Warning, _("Damaged document"), _("Errors occurred while opening the document.  "
           "To avoid possible data loss, a copy should be saved."), {_("Save a copy"), _("Open anyway")});
       if(choice == _("Save a copy"))
-        doSaveAs();
+        saveAsOrUnbind();
     }
     return true;
   }
@@ -1823,8 +1823,22 @@ bool ScribbleApp::openExternalDoc()
     for(Page* page : activeDoc()->document->pages)
       page->contentToRuling();
   }
-  doSaveAs();
+  saveAsOrUnbind();
   return true;
+}
+
+// for damaged and foreign docs: if user doesn't save a copy, forget the file name, so that the original can't
+//  be saved over w/o the user choosing to (e.g. on app suspend); unsaved changes then go to a new file
+void ScribbleApp::saveAsOrUnbind()
+{
+  if(doSaveAs())
+    return;
+  IOStream* strm = activeDoc()->document->blockStream.get();
+  if(strm && strm->type() == IOStream::FILESTREAM) {
+    static_cast<FileStream*>(strm)->filename.clear();
+    activeDoc()->updateFileStat();
+    refreshUI(activeDoc(), (1 << UIState::SaveDoc));
+  }
 }
 
 bool ScribbleApp::maybeSave(bool prompt)
