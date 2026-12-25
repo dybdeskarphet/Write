@@ -5,6 +5,7 @@
 #include "usvg/svgparser.h"
 #include "document.h"
 #include "basics.h"
+#include "safewrite.h"
 
 // Document structure and navigation:
 // document is a ordered set of pages, each of which may have different sizes, rulings, etc.
@@ -134,11 +135,9 @@ bool Document::save(IOStream* outstrm, const char* thumb, saveflags_t flags)
   if(fileinfo.extension() == "svgz")
     return saveBgz(outstrm, thumb, flags);
 
-  if(outstrm == blockStream.get())  // otherwise, assumed that outstrm is at beginning (ftell() == 0)
-    outstrm->truncate(0);  // this will reopen in wb+ mode
-  if(!outstrm->is_open())
+  SafeWrite safe;
+  if(!safe.begin(outstrm))
     return false;
-  outstrm->clearError();
 
   bool svgtop = fileinfo.extension() == "svg";
   bool singlefile = svgtop || !((flags & SAVE_MULTIFILE) || FSPath(fileinfo.basePath() + "_page001.svg").exists());
@@ -227,8 +226,8 @@ bool Document::save(IOStream* outstrm, const char* thumb, saveflags_t flags)
   else
     *outstrm << (outstring.c_str() + pos + 20);  // finish writing html - skip "<stopprintinghere />"
 
-  if(!outstrm->flush() || !outstrm->good()) {
-    // write error (e.g. disk full): file is incomplete, so document must remain modified even if we saved to new
+  if(!safe.commit()) {
+    // write error (e.g. disk full): new file is incomplete, so document must remain modified even if we saved to new
     //  file, since the pages have been marked clean
     for(Page* p : pages)
       p->dirtyCount = UndoHistoryItem::SAVED_STATE_DISCARDED;
@@ -275,10 +274,11 @@ bool Document::saveBgz(IOStream* outstrm, const char* thumb, saveflags_t flags)
     return false;
 
   // on failure (write error, e.g. disk full), restore state so that document remains modified and is consistent
-  //  w/ file: if saving to blockStream, file has been partially overwritten, so pages from startpage on (which are
+  //  w/ file: if saving to blockStream in place (see SafeWrite), file has been partially overwritten, so pages from startpage on (which are
   //  all loaded) are kept dirty (so they can't be unloaded and will be rewritten) and only block info for pages
   //  before startpage is kept; if saving to a new stream, blockStream (and so blockInfo) is unchanged
-  const bool inplace = outstrm == blockStream.get();
+  SafeWrite safe;
+  bool inplace = false;  // set below if the file is actually being modified
   const size_t startpage = pagenum;
   const std::vector<bgz_block_info_t> prevBlockInfo = blockInfo;
   std::vector<std::pair<int, int>> prevPageState;  // dirtyCount, blockIdx
@@ -307,12 +307,12 @@ bool Document::saveBgz(IOStream* outstrm, const char* thumb, saveflags_t flags)
   minigz_io_t zoutstrm(*outstrm);
 
   uint32_t fileSize = blockInfo.empty() ? 0 : blockInfo.back().offset;  // excluding 8 byte gzip footer
+  // for a partial save, the blocks before first dirty page are kept
+  if(!safe.begin(outstrm, blockInfo.empty() ? 0 : blockInfo[pagenum+1].offset))
+    return fail();
+  inplace = outstrm == blockStream.get() && safe.inPlace();
   if(blockInfo.empty()) {  // || pagenum+1 >= blockInfo.size()  -- should never happen
     // writing entire file
-    outstrm->truncate(0);
-    if(!outstrm->is_open())
-      return fail();
-    outstrm->clearError();
     bgz_header(zoutstrm, MAX_BLOCK_INFO_COUNT*sizeof(bgz_block_info_t));
     blockInfo.push_back({uint32_t(outstrm->tell()), crc_32, len, 0});
     tempstrm << SVGZ_HEADER;
@@ -326,7 +326,6 @@ bool Document::saveBgz(IOStream* outstrm, const char* thumb, saveflags_t flags)
     // writing partial file starting at pagenum
     size_t blockidx = pagenum+1;
     keepBlocks = blockidx+1;
-    outstrm->clearError();
     outstrm->seek(blockInfo[blockidx].offset);
     crc_32 = blockInfo[blockidx].crc32_cum;
     len = blockInfo[blockidx].len_cum;
@@ -392,6 +391,8 @@ bool Document::saveBgz(IOStream* outstrm, const char* thumb, saveflags_t flags)
   if(!outstrm->flush() || !outstrm->good())
     return fail();
   if(blockInfo.back().offset < fileSize && !outstrm->truncate(blockInfo.back().offset + 8))
+    return fail();
+  if(!safe.commit())
     return fail();
   if(ok)
     dirtyCount = 0;

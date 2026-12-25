@@ -1,5 +1,6 @@
 #include <sstream>
 #include "scribbledoc.h"
+#include "safewrite.h"
 #include "scribblemode.h"
 #include "scribblesync.h"
 #include "strokebuilder.h"
@@ -303,11 +304,11 @@ bool ScribbleDoc::saveDocument(const char* filename, Document::saveflags_t flags
 {
   if(!filename)
     return saveDocument((IOStream*)NULL, flags);
-  // opening the file truncates it, so make sure we'll be able to save first (otherwise, e.g., "Discard Other"
-  //  could leave an empty file if pages we haven't loaded were overwritten by another app)
+  // saving may truncate the file (if it can't be replaced atomically), so make sure we'll be able to save first
+  //  (otherwise, e.g., "Discard Other" could leave an empty file if pages we haven't loaded were overwritten)
   if(!document->ensurePagesLoaded() && !(flags & Document::SAVE_FORCE))
     return false;
-  return saveDocument(new FileStream(filename, "wb+"), flags);
+  return saveDocument(openForSave(filename), flags);
 }
 
 bool ScribbleDoc::saveDocument(IOStream* strm, Document::saveflags_t flags)
@@ -320,7 +321,7 @@ bool ScribbleDoc::saveDocument(IOStream* strm, Document::saveflags_t flags)
     if(state != FILE_UNCHANGED) {
       std::string path = fileName();
       if(state == FILE_DELETED || !cfg->Bool("warnExtModified"))
-        strm = new FileStream(path.c_str(), "wb+");  // write whole file to path
+        strm = openForSave(path.c_str());  // write whole file to path
       else {
         // keep both versions: ours is saved to new file (which becomes the document file)
         std::string newpath = conflictFileName(path);

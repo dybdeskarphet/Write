@@ -1,5 +1,6 @@
 #include <time.h>
 #include "documentlist.h"
+#include "safewrite.h"
 
 #include "scribbleapp.h"
 #include "scribbledoc.h"
@@ -687,7 +688,7 @@ bool DocumentList::copyDocument(const FSPath& src, const FSPath& dest, bool move
   Document tempdoc;
   if(tempdoc.load(new FileStream(src.c_str()), false) != Document::LOAD_OK)
     return false;
-  if(!tempdoc.save(new FileStream(dest.c_str(), "wb"), NULL, Document::SAVE_FORCE | Document::SAVE_MULTIFILE))
+  if(!tempdoc.save(openForSave(dest.c_str()), NULL, Document::SAVE_FORCE | Document::SAVE_MULTIFILE))
     return false;
   return move ? ScribbleDoc::deleteDocument(src.c_str()) : true;
 }
