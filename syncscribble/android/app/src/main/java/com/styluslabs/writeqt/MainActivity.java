@@ -9,6 +9,7 @@ import java.io.InputStream;
 
 import android.content.Context;
 import android.content.Intent;
+import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
@@ -58,6 +59,8 @@ public class MainActivity extends com.styluslabs.ugui.MainActivity
   private static final int A_GPU_BLACKLIST = 1005;
   private static final int A_CLIPBOARD_SERIAL = 1006;
   private static final int A_CHECK_PERM = 1007;
+  private static final int A_SYSTEM_DARK_MODE = 1008;
+  private static final int A_UI_CHANGED = 1009;
 
   private ClipboardManager mClipboardMgr = null;
 
@@ -199,6 +202,73 @@ public class MainActivity extends com.styluslabs.ugui.MainActivity
     return res.toString();
   }
 
+  // dark mode changes don't restart the activity (see configChanges in manifest), so tell the app
+  @Override
+  public void onConfigurationChanged(Configuration newConfig)
+  {
+    super.onConfigurationChanged(newConfig);
+    jniNotify(A_UI_CHANGED);
+  }
+
+  // system colors may have changed while we were in the background
+  @Override
+  protected void onResume()
+  {
+    super.onResume();
+    jniNotify(A_UI_CHANGED);
+  }
+
+  // Material You: CSS overriding the colors in ugui/theme.cpp w/ the system (wallpaper) palette
+  public String systemColorsCSS()
+  {
+    if(android.os.Build.VERSION.SDK_INT < 31)
+      return "";
+    return "svg.window {"
+        + color("dark", android.R.color.system_neutral1_900)
+        + color("window", android.R.color.system_neutral1_800)
+        + color("light", android.R.color.system_neutral2_700)
+        + color("base", android.R.color.system_neutral1_900)
+        + color("button", android.R.color.system_neutral2_700)
+        + color("hovered", android.R.color.system_accent1_700)
+        + color("pressed", android.R.color.system_accent1_700)
+        + color("checked", android.R.color.system_accent1_700)
+        + color("title", android.R.color.system_accent1_200)
+        + color("text", android.R.color.system_neutral1_50)
+        + color("text-weak", android.R.color.system_neutral2_300)
+        + color("text-bg", android.R.color.system_neutral1_900)
+        + color("icon", android.R.color.system_neutral2_100)
+        + color("icon-disabled", android.R.color.system_neutral2_500)
+        + "}\nsvg.window.light {"
+        + color("dark", android.R.color.system_neutral1_50)
+        + color("window", android.R.color.system_neutral1_100)
+        + color("light", android.R.color.system_neutral2_200)
+        + color("base", android.R.color.system_neutral1_10)
+        + color("button", android.R.color.system_neutral2_200)
+        + color("hovered", android.R.color.system_accent1_100)
+        + color("pressed", android.R.color.system_accent1_100)
+        + color("checked", android.R.color.system_accent1_200)
+        + color("title", android.R.color.system_accent1_600)
+        + color("text", android.R.color.system_neutral1_900)
+        + color("text-weak", android.R.color.system_neutral2_600)
+        + color("text-bg", android.R.color.system_neutral1_50)
+        + color("icon", android.R.color.system_neutral2_800)
+        + color("icon-disabled", android.R.color.system_neutral2_400)
+        // highlights which theme.cpp doesn't get from a variable, e.g. the active tool
+        + "}\n.toolbutton.checked .checkmark { fill: " + hex(android.R.color.system_accent1_400) + "; }"
+        + "\n.toolbutton.checked.once .checkmark { fill: " + hex(android.R.color.system_accent1_600) + "; }"
+        + "\n.checkmark { color: " + hex(android.R.color.system_accent1_400) + "; }\n";
+  }
+
+  private String hex(int colorid)
+  {
+    return String.format("#%06X", getColor(colorid) & 0xFFFFFF);
+  }
+
+  private String color(String name, int colorid)
+  {
+    return " --" + name + ": " + hex(colorid) + ";";
+  }
+
   @Override
   protected boolean wantKey(int keyCode)
   {
@@ -239,6 +309,10 @@ public class MainActivity extends com.styluslabs.ugui.MainActivity
           return (int) (desc.getTimestamp() & Integer.MAX_VALUE);
       }
       return -1;
+    }
+    else if(actionid == A_SYSTEM_DARK_MODE) {
+      int night = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+      return night == Configuration.UI_MODE_NIGHT_YES ? 1 : 0;
     }
     else if(actionid == A_CHECK_PERM) {
       int res = 0;  // 0x1 - WRITE_EXTERNAL_STORAGE, 0x2 - API level >= 30, 0x4 - MANAGE_EXTERNAL_STORAGE

@@ -5,6 +5,9 @@
 #include "usvg/svgparser.h"
 #include "scribbleapp.h"
 #include "scribbleconfig.h"
+#if PLATFORM_ANDROID
+#include "android/androidhelper.h"
+#endif
 
 
 // String resources: `python embed.py icons/*.svg > res_icons.cpp` (for example) to build resource file
@@ -169,6 +172,11 @@ SvgCssStylesheet* createStylesheet()
   if(guiCSS.empty()) {
     styleSheet->parse_stylesheet(defaultColorsCSS);
     styleSheet->parse_stylesheet(defaultStyleCSS);
+#if PLATFORM_ANDROID
+    // later rules win, so these override the default colors (empty before Android 12)
+    if(ScribbleApp::cfg->Bool("systemColors"))
+      styleSheet->parse_stylesheet(AndroidHelper::systemColorsCSS().c_str());
+#endif
   }
   else
     styleSheet->parse_stylesheet(guiCSS.c_str());

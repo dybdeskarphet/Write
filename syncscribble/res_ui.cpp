@@ -120,6 +120,10 @@ const char* prefInfoXML = R"#(
   <pref name="uiTheme" type="int" group="User Interface"
       enum="Dark;Light" enumvals="1;2"
       title="Theme" description="User interface style" />
+  <pref name="followSystemTheme" type="bool" group="User Interface" exclude="desktop,ios"
+      title="Follow system theme" description="Use system dark or light mode instead of Theme" />
+  <pref name="systemColors" type="bool" group="User Interface" exclude="desktop,ios"
+      title="Use system colors" description="Colors from your wallpaper (Android 12 and newer)" />
   <pref name="doubleTapSticky" type="bool" group="User Interface"
       title="Return to previous tool" description="Double tap to lock current tool" />
   <pref name="popupToolbar" type="bool" group="User Interface"

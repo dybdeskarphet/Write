@@ -148,6 +148,9 @@ void ScribbleConfig::init()
 
   // UI theme: 1 = dark, 2 = light
   cfg["uiTheme"] = 1;
+  // Android: UI colors from the system (wallpaper) palette, and dark/light from the system setting
+  cfg["systemColors"] = PLATFORM_ANDROID;
+  cfg["followSystemTheme"] = PLATFORM_ANDROID;
   // screen DPI override - 0 uses autodetected value
   cfg["screenDPI"] = 0;
   // use sRGB color space properly if set - i.e. perform blending in linear space and convert back to sRGB

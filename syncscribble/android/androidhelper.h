@@ -16,6 +16,7 @@ public:
   static void sendFile(const char* filename, const char* mimetype, const char* title);
   static void getImage();
   static std::string removableStorage();
+  static std::string systemColorsCSS();
   static bool rawResourceToFile(const char* resname, const char* outfile);
 
   static ScribbleApp* mainWindowInst;
@@ -31,4 +32,6 @@ static const int A_VOL_KEYS = 1004;
 static const int A_GPU_BLACKLIST = 1005;
 static const int A_CLIPBOARD_SERIAL = 1006;
 static const int A_CHECK_PERM = 1007;
+static const int A_SYSTEM_DARK_MODE = 1008;
+static const int A_UI_CHANGED = 1009;
 #endif

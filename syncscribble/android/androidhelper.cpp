@@ -121,18 +121,24 @@ void AndroidHelper::getImage()
   fn.env->CallVoidMethod(fn.activity, fn.method_id);
 }
 
-// newline separated list of roots of removable storage volumes
-std::string AndroidHelper::removableStorage()
+// call a Java method which takes no arguments and returns a string
+static std::string callStringMethod(const char* name)
 {
-  AndroidMethod fn("removableStorage", "()Ljava/lang/String;");
+  AndroidMethod fn(name, "()Ljava/lang/String;");
   if(!fn.method_id) return "";
   jstring jres = (jstring)fn.env->CallObjectMethod(fn.activity, fn.method_id);
   if(!jres) return "";
   const char* res = fn.env->GetStringUTFChars(jres, 0);
-  std::string paths(res);
+  std::string str(res);
   fn.env->ReleaseStringUTFChars(jres, res);
-  return paths;
+  return str;
 }
+
+// newline separated list of roots of removable storage volumes
+std::string AndroidHelper::removableStorage() { return callStringMethod("removableStorage"); }
+
+// CSS overriding UI colors w/ the system (wallpaper) palette; empty before Android 12
+std::string AndroidHelper::systemColorsCSS() { return callStringMethod("systemColorsCSS"); }
 
 // fns called from Java (on UI thread, so app must only be accessed on app thread)
 #define JNI_FN(ret, name) extern "C" JNIEXPORT ret JNICALL Java_com_styluslabs_writeqt_MainActivity_##name
@@ -146,6 +152,12 @@ JNI_FN(jint, jniNotify)(JNIEnv* env, jclass, jint code)
     ScribbleApp::storagePermission(true);
   else if(code == A_REQ_PERM_FAIL)
     ScribbleApp::storagePermission(false);
+  else if(code == A_UI_CHANGED && AndroidHelper::mainWindowInst) {
+    platformRunOnAppThread([](){
+      if(AndroidHelper::mainWindowInst)
+        AndroidHelper::mainWindowInst->applyTheme();
+    });
+  }
   return 0;
 }
 

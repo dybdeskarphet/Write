@@ -185,6 +185,7 @@ public:
   void setPen(const ScribblePen& pen);
   const ScribblePen* getPen() const { return &currPen; }
   void loadConfig();
+  void applyTheme();
 
   static ScribbleApp* app;
   static MainWindow* win;

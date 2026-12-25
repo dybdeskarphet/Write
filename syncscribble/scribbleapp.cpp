@@ -19,6 +19,10 @@
 #include "linkdialog.h"
 #include "configdialog.h"
 #include "touchwidgets.h"
+#if PLATFORM_ANDROID
+#include "resources.h"
+#include "usvg/cssparser.h"
+#endif
 #include "usvg/pdfwriter.h"
 #include "ulib/unet.h"
 #include "usvg/svgparser.h"
@@ -462,6 +466,31 @@ std::string ScribbleApp::messageBox(MessageType type,
 
 /// config ///
 
+// also called when the system dark mode or colors may have changed (Android)
+void ScribbleApp::applyTheme()
+{
+  bool light = cfg->Int("uiTheme") == 2;
+#if PLATFORM_ANDROID
+  if(cfg->Bool("followSystemTheme"))
+    light = !AndroidHelper::doAction(A_SYSTEM_DARK_MODE);
+  // reload stylesheet only if colors have changed
+  static std::string appliedColors;
+  std::string colors = cfg->Bool("systemColors") ? AndroidHelper::systemColorsCSS() : std::string();
+  if(colors != appliedColors) {
+    appliedColors = colors;
+    gui->setWindowStylesheet(std::unique_ptr<SvgCssStylesheet>(createStylesheet()));
+  }
+#endif
+  if(light) {
+    win->node->addClass("light");
+    gui->setWindowXmlClass("light");  // for new windows and dialogs
+  }
+  else {
+    win->node->removeClass("light");
+    gui->setWindowXmlClass("");
+  }
+}
+
 void ScribbleApp::loadConfig()
 {
   SvgWriter::DEFAULT_SAVE_IMAGE_SCALED = cfg->Bool("savePicScaled") ? std::max(Dim(1), gui->paintScale) : 0;
@@ -472,14 +501,7 @@ void ScribbleApp::loadConfig()
   AndroidHelper::acceptVolKeys = cfg->Int("volButtonMode") != 0;
 #endif
   // do this here avoids need for restart to change theme
-  if(cfg->Int("uiTheme") == 2) {
-    win->node->addClass("light");
-    gui->setWindowXmlClass("light");  // for new windows and dialogs
-  }
-  else {
-    win->node->removeClass("light");
-    gui->setWindowXmlClass("");
-  }
+  applyTheme();
 
   // If we want to retain discard changes, we should make copy of doc before autosave
   // reasonable not to disable this when losing focus (on desktop), unless we save immediately
