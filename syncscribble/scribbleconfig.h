@@ -13,7 +13,7 @@ struct ltstr { bool operator()(const char* s1, const char* s2) const { return st
 
 // a named set of paper, ruling line, and pen colors
 struct ColorScheme {
-  const char* title;
+  std::string name;
   Color paper;
   Color rule;
   std::vector<Color> pens;
@@ -34,6 +34,11 @@ private:
 
   ScribbleConfig* upconfig;
 
+  // <scheme> entries of the config file, kept as written
+  struct SchemeDef { std::string name, paper, rule, pens; };
+  std::vector<SchemeDef> schemeDefs;
+  std::vector<SchemeDef> schemeList() const;
+
 public:
   ScribbleConfig();
   ScribbleConfig(ScribbleConfig* _upconfig) : upconfig(_upconfig) {}
@@ -48,9 +53,8 @@ public:
   // settings file for copying to another device; secrets and device-specific state are left out
   bool exportFile(const char* path);
   bool importFile(const char* path);
-  // built-in color schemes, followed by the user's own if one has been saved
+  // from the config file, or the built-in ones if it has none
   std::vector<ColorScheme> colorSchemes() const;
-  void saveMyColors(Color paper, Color rule, const std::vector<Color>& pens);
 
   ScribblePen* getPen(int num);
   void savePen(const ScribblePen& pen, int slot=-1);

@@ -325,24 +325,9 @@ PenToolbar::PenToolbar() : Toolbar(widgetNode("#toolbar")), pen(Color::BLACK, 0)
   for(int ii = 0; ii < std::max(8, int(ScribbleApp::cfg->pens.size())); ++ii)
     menuSavePen->addItem(fstring("%d", ii+1).c_str(), [this, ii](){ if(onChanged) onChanged(SAVE_PEN | ii); });
   comboSavePen = overflowMenu->addSubmenu(_("Save Pen"), menuSavePen);
-  Menu* menuColors = createMenu(Menu::HORZ_LEFT, false);
-  for(const char* title : {"Light", "Dark", "Sepia", "My Colors"}) {
-    Button* item = menuColors->addItem(_(title), [this, title](){
-      for(const ColorScheme& scheme : ScribbleApp::cfg->colorSchemes()) {
-        if(strcmp(scheme.title, title) == 0)
-          setSchemeColors(scheme.pens);
-      }
-    });
-    if(strcmp(title, "My Colors") == 0)
-      myColorsItem = item;
-  }
-  menuColors->addItem(_("Save as My Colors"), [this](){
-    if(onSaveMyColors)
-      onSaveMyColors();
-    myColorsItem->setVisible(true);
-  });
-  myColorsItem->setVisible(*ScribbleApp::cfg->String("myColors", "") != '\0');
-  overflowMenu->addSubmenu(_("Pen Colors"), menuColors);
+  schemeMenu = createMenu(Menu::HORZ_LEFT);  // w/ icon column, so short names don't make it too narrow
+  rebuildSchemeMenu();
+  overflowMenu->addSubmenu(_("Pen Colors"), schemeMenu);
 
   overflowBtn = createToolbutton(SvgGui::useFile("icons/ic_menu_overflow.svg"), _("More Options"));
   overflowBtn->setMenu(overflowMenu);
@@ -429,7 +414,18 @@ void PenToolbar::reloadSaved()
 {
   parseSaved();
   rebuildGrids();
-  myColorsItem->setVisible(*ScribbleApp::cfg->String("myColors", "") != '\0');
+  rebuildSchemeMenu();
+}
+
+void PenToolbar::rebuildSchemeMenu()
+{
+  SvgGui* gui = window() ? window()->gui() : NULL;
+  if(gui)
+    gui->deleteContents(schemeMenu, ".menuitem");
+  for(const ColorScheme& scheme : ScribbleApp::cfg->colorSchemes()) {
+    std::vector<Color> pens = scheme.pens;
+    schemeMenu->addItem(scheme.name.c_str(), [this, pens](){ setSchemeColors(pens); });
+  }
 }
 
 void PenToolbar::setSchemeColors(const std::vector<Color>& colors)

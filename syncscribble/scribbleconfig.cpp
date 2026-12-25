@@ -1,5 +1,6 @@
 #include <stdio.h>
 #include <stdlib.h>
+#include <algorithm>
 #include "scribbleconfig.h"
 #include "document.h"
 #include "usvg/svgparser.h"  // parseColor
@@ -246,7 +247,6 @@ void ScribbleConfig::init()
   // for pen toobar
   cfgS["savedColors"] = "black,red,green,blue";
   cfgS["savedWidths"] = "1.4, 2.4, 4.0, 8.0";
-  cfgS["myColors"] = "";  // paper, ruling, then pen colors as #AARRGGBB
 #if PLATFORM_IOS
   cfgS["iosBookmark0"] = "";  // security-scoped bookmark for most recent doc (base64 encoded)
 #endif
@@ -331,6 +331,17 @@ bool ScribbleConfig::loadConfig(const pugi::xml_node& cfgroot)
           pen.setFlag(ScribblePen::TIP_FLAT, 1);
       }
     }
+    else if(strcmp(pref.name(), "scheme") == 0) {
+      SchemeDef def = {pref.attribute("name").value(), pref.attribute("paper").value(),
+          pref.attribute("rule").value(), pref.attribute("pens").value()};
+      // config may be loaded more than once, so replace any scheme with the same name
+      auto ii = std::find_if(schemeDefs.begin(), schemeDefs.end(),
+          [&](const SchemeDef& s){ return s.name == def.name; });
+      if(ii != schemeDefs.end())
+        *ii = def;
+      else
+        schemeDefs.push_back(def);
+    }
     else if(strcmp(pref.name(), "ruling") == 0) {} // old ruling ... ignore
     else {
       const char* name = pref.attribute("name").value();
@@ -406,6 +417,16 @@ void ScribbleConfig::saveConfig(pugi::xml_node cfgroot, bool skipdefaults)
     node.append_attribute("gap").set_value(float(ii->gap));
     node.append_attribute("flags").set_value(ii->flags);
   }
+  // color schemes - always written to the global config (even if defaults) so they can be edited there
+  if(!upconfig) {
+    for(const SchemeDef& def : schemeList()) {
+      node = cfgroot.append_child("scheme");
+      node.append_attribute("name").set_value(def.name.c_str());
+      node.append_attribute("paper").set_value(def.paper.c_str());
+      node.append_attribute("rule").set_value(def.rule.c_str());
+      node.append_attribute("pens").set_value(def.pens.c_str());
+    }
+  }
   if(df)
     delete df;
 }
@@ -449,39 +470,39 @@ bool ScribbleConfig::importFile(const char* path)
   removeLocalSettings(root);
   if(root.child("pen"))
     pens.clear();  // loadConfig() appends pens
+  if(root.child("scheme"))
+    schemeDefs.clear();  // the imported list replaces ours
   return loadConfig(root);
+}
+
+// colors are #RRGGBB or #AARRGGBB
+std::vector<ScribbleConfig::SchemeDef> ScribbleConfig::schemeList() const
+{
+  if(!schemeDefs.empty())
+    return schemeDefs;
+  return {
+    {"Light", "#FFFFFF", "#9F0000FF", "#000000,#FF0000,#008000,#0000FF"},
+    {"Dark", "#202124", "#608090B0", "#F0F0F0,#FF7B72,#7EE787,#79C0FF"},
+    {"Sepia", "#F5ECD9", "#60795548", "#3E2C23,#A63A28,#4E6B3A,#2F4B6E"}
+  };
 }
 
 std::vector<ColorScheme> ScribbleConfig::colorSchemes() const
 {
-  auto argb = [](unsigned int c){ return Color::fromArgb(c); };
-  std::vector<ColorScheme> schemes = {
-    {"Light", argb(0xFFFFFFFF), argb(0x9F0000FF),
-        {argb(0xFF000000), argb(0xFFFF0000), argb(0xFF008000), argb(0xFF0000FF)}},
-    {"Dark", argb(0xFF202124), argb(0x608090B0),
-        {argb(0xFFF0F0F0), argb(0xFFFF7B72), argb(0xFF7EE787), argb(0xFF79C0FF)}},
-    {"Sepia", argb(0xFFF5ECD9), argb(0x60795548),
-        {argb(0xFF3E2C23), argb(0xFFA63A28), argb(0xFF4E6B3A), argb(0xFF2F4B6E)}}
-  };
-
-  std::vector<Color> mine;
-  for(auto& s : splitStringRef(String("myColors", ""), ',', true)) {
-    Color color = parseColor(s);
-    if(color.isValid())
-      mine.push_back(color);
+  std::vector<ColorScheme> schemes;
+  for(const SchemeDef& def : schemeList()) {
+    ColorScheme scheme = {def.name, parseColor(def.paper.c_str()),
+        parseColor(def.rule.c_str(), Color(Page::DEFAULT_RULE_COLOR)), {}};
+    for(auto& s : splitStringRef(def.pens.c_str(), ',', true)) {
+      Color color = parseColor(s);
+      if(color.isValid())
+        scheme.pens.push_back(color);
+    }
+    // entries w/ mistakes are not listed, but are kept in the config file to be fixed
+    if(!scheme.name.empty() && scheme.paper.isValid() && !scheme.pens.empty())
+      schemes.push_back(scheme);
   }
-  if(mine.size() > 2)
-    schemes.push_back({"My Colors", mine[0], mine[1], std::vector<Color>(mine.begin() + 2, mine.end())});
   return schemes;
-}
-
-void ScribbleConfig::saveMyColors(Color paper, Color rule, const std::vector<Color>& pens)
-{
-  auto hex = [](Color c){ return fstring("#%08X", c.argb()); };
-  std::string val = hex(paper) + "," + hex(rule);
-  for(Color c : pens)
-    val += "," + hex(c);
-  set("myColors", val.c_str());
 }
 
 // consider moving pen stuff into child class ... maybe BasicConfig -> ScribbleConfig

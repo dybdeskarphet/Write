@@ -279,11 +279,6 @@ void ScribbleApp::init()
 
   penToolbar = static_cast<PenToolbar*>(win->penToolbarAutoAdj->contents);
   penToolbar->onChanged = [this](int c){ penChanged(c); };
-  // "My Colors" is the current page's paper and ruling colors plus the pen toolbar colors
-  penToolbar->onSaveMyColors = [this](){
-    const PageProperties& props = activeArea()->getCurrPage()->props;
-    cfg->saveMyColors(props.color, props.ruleColor, penToolbar->penColors());
-  };
   overlayWidget = win->overlayWidget;
 
   loadConfig();

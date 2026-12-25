@@ -81,7 +81,7 @@ RulingDialog::RulingDialog(ScribbleDoc* doc) : Dialog(createDialogNode()), scrib
   schemes = ScribbleApp::cfg->colorSchemes();
   std::vector<std::string> schemeNames = {_("Current")};
   for(const ColorScheme& scheme : schemes)
-    schemeNames.push_back(_(scheme.title));
+    schemeNames.push_back(scheme.name);
   comboColors = createComboBox(schemeNames);
   comboColors->onChanged = [this](const char*){
     int idx = comboColors->index() - 1;
