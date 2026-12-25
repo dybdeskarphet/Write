@@ -1,6 +1,7 @@
 #include "androidhelper.h"
 #include <jni.h>
 #include <unistd.h>
+#include <limits.h>
 #include "ugui/svggui.h"
 #include "android/bitmap.h"
 #include "android/native_window_jni.h"
@@ -165,9 +166,9 @@ JNI_FN(void, jniOpenFile)(JNIEnv* env, jclass, jstring jfilename)
 
 JNI_FN(void, jniOpenFileDesc)(JNIEnv* env, jclass, jstring jfilename, jint jfd)
 {
-  char buff[256];
-  int len = readlink(fstring("/proc/self/fd/%d", jfd).c_str(), buff, 256);
-  if(len > 0 && len < 256) {
+  char buff[PATH_MAX];
+  int len = readlink(fstring("/proc/self/fd/%d", jfd).c_str(), buff, PATH_MAX);
+  if(len > 0 && len < PATH_MAX) {
     buff[len] = '\0';
     openDocumentOnAppThread(buff);
   }

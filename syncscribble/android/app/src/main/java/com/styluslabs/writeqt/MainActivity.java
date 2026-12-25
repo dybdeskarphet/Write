@@ -26,8 +26,11 @@ import android.content.pm.PackageManager;
 import androidx.core.content.FileProvider;
 import android.content.ClipboardManager;
 import android.content.ClipDescription;
+import android.database.Cursor;
 import android.graphics.Matrix;
 import android.media.ExifInterface;
+import android.provider.OpenableColumns;
+import android.system.Os;
 import android.provider.Settings;
 
 // common Android platform layer (ugui/platforms/android/)
@@ -82,7 +85,10 @@ public class MainActivity extends com.styluslabs.ugui.MainActivity
             // openFileDescriptor only works for mode="r", but /proc/self/fd/<fd> gives us symlink to actual
             //  file which we can open for writing
             ParcelFileDescriptor pfd = getContentResolver().openFileDescriptor(intent.getData(), "r");
-            jniOpenFileDesc(intent.getData().getPath(), pfd.getFd());
+            if(isUsableFile(pfd))
+              jniOpenFileDesc(intent.getData().getPath(), pfd.getFd());
+            else
+              openCopy(intent.getData(), intent.getType());
             pfd.close();
           } catch(Exception e) {
             Log.v("onNewIntent", "Error opening document: " + intent.getData().toString(), e);
@@ -94,6 +100,76 @@ public class MainActivity extends com.styluslabs.ugui.MainActivity
     }
     else
       super.onNewIntent(intent);
+  }
+
+  // can the file behind pfd be opened by path?  Not for pipes and other apps' private files
+  private boolean isUsableFile(ParcelFileDescriptor pfd)
+  {
+    try {
+      String path = Os.readlink("/proc/self/fd/" + pfd.getFd());
+      // for shared storage, keep opening the original: native code asks for storage permission if necessary
+      if(path.startsWith("/storage/") || path.startsWith("/sdcard/"))
+        return true;
+      new FileInputStream(path).close();
+      return true;
+    } catch(Exception e) {
+      return false;
+    }
+  }
+
+  // name supplied by the provider is untrusted: use only the final component, and never overwrite a file
+  private File importFile(Uri uri, String mimetype)
+  {
+    String name = null;
+    try(Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
+      if(c != null && c.moveToFirst())
+        name = c.getString(0);
+    } catch(Exception e) {}
+    name = name == null ? "" : new File(name).getName();
+    String ext = "text/html".equals(mimetype) ? ".html" : ".svg";
+    int dot = name.lastIndexOf('.');
+    if(dot > 0) {
+      ext = name.substring(dot);
+      name = name.substring(0, dot);
+    }
+    if(name.isEmpty() || name.startsWith("."))
+      name = "document";
+    File dir = new File(getExternalFilesDir(null), "Imported");
+    dir.mkdirs();
+    File file = new File(dir, name + ext);
+    for(int ii = 2; file.exists(); ++ii)
+      file = new File(dir, name + " (" + ii + ")" + ext);
+    return file;
+  }
+
+  private void openCopy(final Uri uri, final String mimetype)
+  {
+    // copy on a separate thread since provider may have to download the file
+    new Thread(new Runnable() { @Override public void run() {
+      final File file = importFile(uri, mimetype);
+      try(InputStream in = getContentResolver().openInputStream(uri);
+          FileOutputStream out = new FileOutputStream(file)) {
+        byte[] buf = new byte[65536];
+        int len;
+        while((len = in.read(buf)) > 0)
+          out.write(buf, 0, len);
+      }
+      catch(Exception e) {
+        Log.v("openCopy", "Error copying document: " + uri.toString(), e);
+        file.delete();
+        showToast("Error opening document");
+        return;
+      }
+      jniOpenFile(file.getAbsolutePath());
+      showToast("Opened a copy: changes won't be saved to the original");
+    }}).start();
+  }
+
+  private void showToast(final String msg)
+  {
+    runOnUiThread(new Runnable() { @Override public void run() {
+      Toast.makeText(MainActivity.this, msg, Toast.LENGTH_LONG).show();
+    }});
   }
 
   // roots of removable storage volumes (e.g. SD cards), one per line
