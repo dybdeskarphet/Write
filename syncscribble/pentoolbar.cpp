@@ -150,7 +150,7 @@ PenToolbar::PenToolbar() : Toolbar(widgetNode("#toolbar")), pen(Color::BLACK, 0)
   //  distracting and we'd have to change background to match page color
   static const char* widthBtnSVG = R"#(
     <g class="previewbtn" transform="translate(17,17)">
-      <rect fill="white" stroke="currentColor" stroke-width="2" x="-17" y="-17" width="34" height="34"/>
+      <rect fill="white" stroke="currentColor" stroke-width="2" x="-17" y="-17" width="34" height="34" rx="8" ry="8"/>
       <line class="width-line" x1="-4" y1="0" x2="4" y2="0" stroke="black" stroke-width="1" stroke-linecap="round"/>
     </g>
   )#";

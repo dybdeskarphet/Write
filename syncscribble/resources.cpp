@@ -159,8 +159,31 @@ void setupResources()
     guiSVG = readFile(guiSVG.c_str());
 
   SvgDocument* widgetDoc = SvgParser().parseString(guiSVG.empty() ? defaultWidgetSVG : guiSVG.c_str());
+  // round color swatches here: CSS border-radius only reaches rects in layout containers
+  if(SvgNode* button = widgetDoc->selectFirst("#colorbutton")) {
+    for(SvgNode* node : button->asContainerNode()->children()) {
+      if(node->type() != SvgNode::RECT) continue;
+      SvgRect* rect = static_cast<SvgRect*>(node);
+      rect->setRect(rect->getRect(), 8, 8);
+    }
+  }
   setGuiResources(widgetDoc);
 }
+
+// rounded corners, on top of the defaults from ugui/theme.cpp
+static const char* roundedCornersCSS = R"#(
+.inputbox-bg { border-radius: 6; }
+.pushbtn-bg { border-radius: 8; }
+.toolbutton > .background { border-radius: 6; }
+
+/* menus: vertical padding keeps the square menu items clear of the rounded corners */
+.menu { border-radius: 8; }
+.menu > rect { border-radius: 8; fill: var(--window); }
+.menu > .child-container { margin: 6 0; }
+
+.dialog { border-radius: 12; }
+.dialog-bg { border-radius: 12; }
+)#";
 
 SvgCssStylesheet* createStylesheet()
 {
@@ -172,6 +195,7 @@ SvgCssStylesheet* createStylesheet()
   if(guiCSS.empty()) {
     styleSheet->parse_stylesheet(defaultColorsCSS);
     styleSheet->parse_stylesheet(defaultStyleCSS);
+    styleSheet->parse_stylesheet(roundedCornersCSS);
 #if PLATFORM_ANDROID
     // later rules win, so these override the default colors (empty before Android 12)
     if(ScribbleApp::cfg->Bool("systemColors"))
