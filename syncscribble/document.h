@@ -36,6 +36,9 @@ public:
 
   std::unique_ptr<IOStream> blockStream;
   std::vector<bgz_block_info_t> blockInfo;
+  // copy of the .svgz file: pages not loaded yet are read from this, so they survive another app rewriting the
+  //  file in place
+  std::vector<char> snapshot;
 
   enum loadresult_t {LOAD_OK=0, LOAD_FATAL=-1, LOAD_NONFATAL=-2, LOAD_EMPTYDOC=-3, LOAD_NEWERVERSION=-4, LOAD_NONWRITE=-5};
   // document format version
@@ -70,6 +73,7 @@ public:
   bool saveBgz(IOStream* outstrm, const char* thumb, saveflags_t flags);
   bool loadBgzPage(Page* page);
   Document::loadresult_t loadBgzDoc(IOStream* instrm);
+  void takeSnapshot();
   const char* fileName() const { return blockStream ? blockStream->name() : ""; }
   void checkMemoryUsage(int currpage);
 };

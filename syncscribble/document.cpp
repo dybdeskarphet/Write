@@ -400,13 +400,31 @@ bool Document::saveBgz(IOStream* outstrm, const char* thumb, saveflags_t flags)
     dirtyCount = 0;
   if(ok && outstrm != blockStream.get())
     blockStream.reset(outstrm);
+  if(ok)
+    takeSnapshot();  // block offsets may have changed
   return ok;
+}
+
+void Document::takeSnapshot()
+{
+  static constexpr size_t MAX_SNAPSHOT_SIZE = 64 << 20;
+  snapshot.clear();
+  // not needed for in-memory streams, which other apps can't modify
+  if(blockInfo.empty() || !blockStream || blockStream->type() != IOStream::FILESTREAM) return;
+  size_t len = blockStream->size();
+  if(len == 0 || len > MAX_SNAPSHOT_SIZE) return;
+  snapshot.resize(len);
+  blockStream->seek(0);
+  if(blockStream->read(snapshot.data(), len) != len)
+    snapshot.clear();
 }
 
 bool Document::loadBgzPage(Page* page)
 {
   MemStream inf_block(4 << 20);
-  bool ok = bgz_read_block(minigz_io_t(*blockStream.get()), &blockInfo[page->blockIdx], minigz_io_t(inf_block));
+  ConstMemStream copy(snapshot.data(), snapshot.size());
+  IOStream& src = snapshot.empty() ? *blockStream : static_cast<IOStream&>(copy);
+  bool ok = bgz_read_block(minigz_io_t(src), &blockInfo[page->blockIdx], minigz_io_t(inf_block));
 
   SvgParser parser;
   SvgDocument* doc = parser.parseString(
@@ -437,6 +455,7 @@ Document::loadresult_t Document::loadBgzDoc(IOStream* instrm)
         for(; pg; pg = pg.next_sibling())
           insertPage(new Page(pg.attribute("width").as_float(0), pg.attribute("height").as_float(0), blockidx++));
         resetConfigNode(doc.child("defs").find_child_by_attribute("script", "type", "text/writeconfig"));
+        takeSnapshot();
         return LOAD_OK;
       }
     }
