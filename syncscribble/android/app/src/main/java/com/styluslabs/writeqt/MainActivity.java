@@ -172,6 +172,18 @@ public class MainActivity extends com.styluslabs.ugui.MainActivity
     }});
   }
 
+  // setPrimaryClip() fails for very large clips
+  @Override
+  public void setClipboard(String text)
+  {
+    try {
+      super.setClipboard(text);
+    } catch(RuntimeException e) {
+      Log.v("setClipboard", "Error setting clipboard", e);
+      showToast("Selection too large to copy to other apps");
+    }
+  }
+
   // roots of removable storage volumes (e.g. SD cards), one per line
   public String removableStorage()
   {
