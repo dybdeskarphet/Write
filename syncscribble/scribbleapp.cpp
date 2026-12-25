@@ -2111,12 +2111,18 @@ void ScribbleApp::insertImage()
 #endif
 }
 
+// a corrupt image may still report a size, so check that it can actually be decoded
+static bool isValidImage(const Image& image)
+{
+  return image.getWidth() > 0 && image.getHeight() > 0 && image.constBytes();
+}
+
 void ScribbleApp::insertImage(const std::string& filename)
 {
   std::vector<unsigned char> buff;
   if(readFile(&buff, filename.c_str())) {
     Image img = Image::decodeBuffer(&buff[0], buff.size());
-    if(!img.isNull()) {
+    if(isValidImage(img)) {
       activeArea()->insertImage(std::move(img));
       return;
     }
@@ -2126,6 +2132,8 @@ void ScribbleApp::insertImage(const std::string& filename)
 
 void ScribbleApp::insertImage(Image image, bool fromintent)
 {
+  if(!isValidImage(image))
+    return;  // e.g. corrupt clipboard contents
   if(!fromintent && (documentList == NULL || !documentList->isVisible()))
     activeArea()->insertImage(std::move(image));
   else
