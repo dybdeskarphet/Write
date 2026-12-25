@@ -4,7 +4,8 @@ name: Write CI
 # - no SDL: all platforms use ugui platform layers (ugui/platforms/)
 # - fetch-depth: 0 since package version / filename uses commit count (GITCOUNT in Makefile)
 # - Windows build disabled until the Windows platform layer (ugui/platforms/winmain.cpp) has been tested
-# - a push to master that builds on all (enabled) platforms updates the "nightly" pre-release (job nightly)
+# - a push or manual run on master that builds on all (enabled) platforms updates the "nightly" pre-release
+#  (job nightly)
 
 on:
   push:
@@ -124,7 +125,7 @@ jobs:
   nightly:
     name: Nightly release
     needs: [linux-build, android-build]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:
       contents: write
