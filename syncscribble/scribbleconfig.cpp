@@ -483,7 +483,21 @@ std::vector<ScribbleConfig::SchemeDef> ScribbleConfig::schemeList() const
   return {
     {"Light", "#FFFFFF", "#9F0000FF", "#000000,#FF0000,#008000,#0000FF"},
     {"Dark", "#202124", "#608090B0", "#F0F0F0,#FF7B72,#7EE787,#79C0FF"},
-    {"Sepia", "#F5ECD9", "#60795548", "#3E2C23,#A63A28,#4E6B3A,#2F4B6E"}
+    {"Sepia", "#F5ECD9", "#60795548", "#3E2C23,#A63A28,#4E6B3A,#2F4B6E"},
+    // flavors of github.com/dybdeskarphet/min.nvim w/ default (low) contrast; pens are the foreground color,
+    //  then red, orange, yellow, green, cyan, blue, magenta
+    {"Gruvbox Dark", "#221F1D", "#504945",
+        "#F9F5D7,#EA6962,#E78A4E,#D8A657,#A9B665,#89B482,#7DAEA3,#D3869B"},
+    {"Gruvbox Light", "#FBF1C7", "#BDAE93",
+        "#11110F,#C14A4A,#C35E0A,#B47109,#6C782E,#4C7A5D,#45707A,#945E80"},
+    {"Kanagawa Dark", "#181616", "#4D4B48",
+        "#EEEADA,#E46876,#FFA066,#E6C384,#98BB6C,#7AA89F,#7E9CD8,#957FB8"},
+    {"Kanagawa Light", "#F2ECBC", "#C4BE96",
+        "#2E2E3D,#C84053,#CC6D00,#836F4A,#6F894E,#597B75,#4D699B,#766B90"},
+    {"Monokai Dark", "#191919", "#444444",
+        "#F4F4F4,#FC618D,#FD9353,#FCE566,#7BD88F,#5AD4E6,#6FA5EB,#948AE3"},
+    {"Monokai Light", "#FAF4F2", "#BFB9BA",
+        "#29242A,#E14775,#E16032,#CC7A0A,#269D69,#1C8CA8,#2461BC,#7058BE"}
   };
 }
 
