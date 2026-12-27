@@ -91,7 +91,7 @@ void ScribbleConfig::init()
   // number of undo/redo steps per rotation around undo/redo circle
   cfg["undoCircleSteps"] = 36;
   // timer period in milliseconds
-  cfg["timerPeriod"] = 33;
+  cfg["timerPeriod"] = 16;  // ms; for fling and autoscroll
 
   // view mode: 0 = single page, 1 = continuous vertical scrolling, 2 = cont. horz.
   cfg["viewMode"] = 1;

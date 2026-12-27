@@ -2353,13 +2353,13 @@ bool ScribbleArea::doTimerEvent(Timestamp t)
        && app->overlayWidget->canDrop(screenToGlobal(prevRawPos)))
     return true;  // don't autoscroll if over a drop target ... but don't stop timer
 
-  Dim autoScrollJump = -cfg->Float("autoScrollSpeed");
+  Dim autoScrollJump = -cfg->Float("autoScrollSpeed") * (timerPeriod/33);  // speed is per 33 ms
   Dim dxright = std::min(AUTOSCROLL_BORDER, prevRawPos.x - (getViewWidth() - AUTOSCROLL_BORDER));
   Dim dxleft = std::max(-AUTOSCROLL_BORDER, prevRawPos.x - AUTOSCROLL_BORDER);
-  int pandx = (dxright > 0 ? dxright : (dxleft < 0 ? dxleft : 0)) * autoScrollJump;
+  Dim pandx = (dxright > 0 ? dxright : (dxleft < 0 ? dxleft : 0)) * autoScrollJump;
   Dim dyright = std::min(AUTOSCROLL_BORDER, prevRawPos.y - (getViewHeight() - AUTOSCROLL_BORDER));
   Dim dyleft = std::max(-AUTOSCROLL_BORDER, prevRawPos.y - AUTOSCROLL_BORDER);
-  int pandy = (dyright > 0 ? dyright : (dyleft < 0 ? dyleft : 0)) * autoScrollJump;
+  Dim pandy = (dyright > 0 ? dyright : (dyleft < 0 ? dyleft : 0)) * autoScrollJump;
   // do the actual panning
   if(pandx != 0 || pandy != 0) {
     doPan(pandx, pandy);
