@@ -6,10 +6,14 @@ name: Write CI
 # - Windows build disabled until the Windows platform layer (ugui/platforms/winmain.cpp) has been tested
 # - a push or manual run on master that passes the tests (write-tests.yml) and builds on all (enabled)
 #  platforms updates the "nightly" pre-release (job nightly)
+# - pushing a v* tag (e.g. v3.1) does the same builds and makes a draft release (job release), to be checked and
+#  published by hand; the version name and code come from the tag (ulib/make/version.mk); update
+#  .github/release-notes.md before tagging
 
 on:
   push:
     branches: [ "master" ]
+    tags: [ "v*" ]
   pull_request:
     branches: [ "master" ]
   workflow_dispatch:  # for manual run
@@ -106,6 +110,9 @@ jobs:
           echo "$NIGHTLY_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/nightly.jks"
           ./gww assembleRelease -PsigningStoreFile="$RUNNER_TEMP/nightly.jks"
           rm -f "$RUNNER_TEMP/nightly.jks"
+        elif [[ "$GITHUB_REF" == refs/tags/* ]]; then
+          echo "::error title=Android signing::no signing key secrets - not releasing an APK signed w/ debug key"
+          exit 1
         else
           echo "::warning title=Android signing::no nightly key secrets - APK signed w/ debug key"
           ./gww assembleRelease
@@ -175,3 +182,27 @@ jobs:
           gh release create nightly --prerelease --title "Nightly" --notes "$notes" --verify-tag
         fi
         gh release upload nightly assets/* --clobber
+
+  release:
+    name: Draft release
+    needs: [tests, linux-build, android-build]
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+    - uses: actions/checkout@v4
+    - name: Download artifacts
+      uses: actions/download-artifact@v4
+      with:
+        path: artifacts
+    - name: Create draft release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        mkdir assets
+        cp artifacts/release-22_04-tgz/*.tar.gz "assets/write-$GITHUB_REF_NAME-linux-x86_64.tar.gz"
+        cp artifacts/app-release-apk/app-release.apk "assets/write-$GITHUB_REF_NAME-android.apk"
+        (cd scribbleres && zip -qr ../assets/write-settings-files.zip settings)
+        gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Write $GITHUB_REF_NAME" \
+          --notes-file .github/release-notes.md assets/*
