@@ -1,0 +1,5 @@
+<map name="Gruvbox Light">
+  <int name="pageColor" value="#FBF1C7"/>
+  <int name="ruleColor" value="#BDAE93"/>
+  <string name="savedColors" value="#11110F,#C14A4A,#C35E0A,#B47109,#6C782E,#4C7A5D,#45707A,#945E80"/>
+</map>

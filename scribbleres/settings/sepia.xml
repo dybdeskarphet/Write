@@ -1,0 +1,5 @@
+<map name="Sepia">
+  <int name="pageColor" value="#F5ECD9"/>
+  <int name="ruleColor" value="#60795548"/>
+  <string name="savedColors" value="#3E2C23,#A63A28,#4E6B3A,#2F4B6E"/>
+</map>

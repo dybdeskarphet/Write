@@ -1296,6 +1296,10 @@ void MainWindow::setupActions()
   overflowMenu->addSubmenu(_("Selection"), selectionmenu);
   overflowMenu->addAction(actionPage_Setup);
   overflowMenu->addAction(actionInsert_Image);  // move to Document menu?
+#if !PLATFORM_IOS
+  overflowMenu->addAction(createAction("actionSaved_Settings",
+      "Saved Settings...", ":/icons/ic_menu_settings.svg", "", SLOT(showSavedSettings())));
+#endif
   overflowMenu->addAction(actionPreferences);
 
   actionOverflow_Menu->setMenu(overflowMenu);

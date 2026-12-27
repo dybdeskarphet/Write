@@ -37,7 +37,6 @@ private:
   // <scheme> entries of the config file, kept as written
   struct SchemeDef { std::string name, paper, rule, pens; };
   std::vector<SchemeDef> schemeDefs;
-  std::vector<SchemeDef> schemeList() const;
 
 public:
   ScribbleConfig();
@@ -52,9 +51,20 @@ public:
   bool setConfigValue(const char* name, const char* val);
   // settings file for copying to another device; secrets and device-specific state are left out
   bool exportFile(const char* path);
-  bool importFile(const char* path);
-  // from the config file, or the built-in ones if it has none
+  // apply the settings listed in a settings file, leaving the rest alone; returns 0 if it isn't one, else
+  //  IMPORTED plus flags for what it changed
+  enum ImportFlags { IMPORTED = 1, IMPORTED_PENS = 2, IMPORTED_PALETTE = 4, IMPORTED_PAGE_COLORS = 8 };
+  int importFile(const char* path);
+  // the <scheme> entries of the config file
   std::vector<ColorScheme> colorSchemes() const;
+
+  // named copies of settings files kept in dir, so that they can be applied again later
+  struct SavedSettings { std::string name, path; };
+  static std::vector<SavedSettings> savedSettings(const std::string& dir);
+  // name to suggest for a settings file, or "" if it isn't one
+  static std::string settingsName(const std::string& path);
+  // replaces any saved settings with the same name
+  static bool addSavedSettings(const std::string& dir, const std::string& srcpath, const std::string& name);
 
   ScribblePen* getPen(int num);
   void savePen(const ScribblePen& pen, int slot=-1);

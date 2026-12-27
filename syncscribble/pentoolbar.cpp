@@ -326,8 +326,8 @@ PenToolbar::PenToolbar() : Toolbar(widgetNode("#toolbar")), pen(Color::BLACK, 0)
     menuSavePen->addItem(fstring("%d", ii+1).c_str(), [this, ii](){ if(onChanged) onChanged(SAVE_PEN | ii); });
   comboSavePen = overflowMenu->addSubmenu(_("Save Pen"), menuSavePen);
   schemeMenu = createMenu(Menu::HORZ_LEFT);  // w/ icon column, so short names don't make it too narrow
+  schemeItem = overflowMenu->addSubmenu(_("Pen Colors"), schemeMenu);
   rebuildSchemeMenu();
-  overflowMenu->addSubmenu(_("Pen Colors"), schemeMenu);
 
   overflowBtn = createToolbutton(SvgGui::useFile("icons/ic_menu_overflow.svg"), _("More Options"));
   overflowBtn->setMenu(overflowMenu);
@@ -422,10 +422,12 @@ void PenToolbar::rebuildSchemeMenu()
   SvgGui* gui = window() ? window()->gui() : NULL;
   if(gui)
     gui->deleteContents(schemeMenu, ".menuitem");
-  for(const ColorScheme& scheme : ScribbleApp::cfg->colorSchemes()) {
+  const std::vector<ColorScheme> schemes = ScribbleApp::cfg->colorSchemes();
+  for(const ColorScheme& scheme : schemes) {
     std::vector<Color> pens = scheme.pens;
     schemeMenu->addItem(scheme.name.c_str(), [this, pens](){ setSchemeColors(pens); });
   }
+  schemeItem->setVisible(!schemes.empty());
 }
 
 void PenToolbar::setSchemeColors(const std::vector<Color>& colors)

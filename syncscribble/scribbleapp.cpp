@@ -2391,27 +2391,92 @@ bool ScribbleApp::loadSettings(const std::string& filename)
   // some settings are held elsewhere while running, so write them to config first and read them back after
   cfg->set("bookmarkColor", bookmarkColor.argb());
   cfg->set("toolModes", scribbleMode->saveModes().c_str());
-  if(!cfg->importFile(filename.c_str()))
+  const int imported = cfg->importFile(filename.c_str());
+  if(!imported)
     return false;
   bookmarkColor = Color::fromArgb(cfg->Int("bookmarkColor"));
   scribbleMode->loadModes(cfg->String("toolModes"));
   if(penToolbar)
     penToolbar->reloadSaved();  // before saveConfig() can overwrite the imported colors
   applyConfig();
+
+  // use the new colors right away
+  if(imported & ScribbleConfig::IMPORTED_PAGE_COLORS) {
+    const Color paper = Color::fromRgb(cfg->Int("pageColor")), rule = Color::fromArgb(cfg->Int("ruleColor"));
+    const PageProperties current = activeArea()->getCurrPage()->getProperties();
+    if((current.color != paper || current.ruleColor != rule) && (activeDoc()->isBlank()
+        || messageBox(Question, _("Apply Settings"), _("Also change the page colors of this document?"),
+            {_("Yes"), _("No")}) == _("Yes")))
+      activeDoc()->setPageColors(paper, rule);
+  }
+  // ... and don't leave the current pen drawing e.g. black on dark paper
+  if((imported & ScribbleConfig::IMPORTED_PENS) && cfg->getPen(0))
+    setPen(*cfg->getPen(0));
+  else if(imported & ScribbleConfig::IMPORTED_PALETTE) {
+    const auto colors = splitStringRef(cfg->String("savedColors"), ',', true);
+    const Color color = colors.empty() ? Color(Color::INVALID_COLOR) : parseColor(colors.front());
+    // recolor the current pen and the first saved pen, which is the one we start with, but not highlighters
+    auto recolor = [color](ScribblePen* p){
+      if(color.isValid() && !p->hasFlag(ScribblePen::DRAW_UNDER))
+        p->color = Color(color).setAlpha(p->color.alpha());  // keep translucent pen translucent
+    };
+    if(ScribblePen* first = cfg->getPen(0))
+      recolor(first);
+    ScribblePen pen = currPen;
+    recolor(&pen);
+    setPen(pen);
+  }
+  else
+    setPen(currPen);  // toolbar icon depends on page color
+  updatePenToolbar();
   return true;
 }
 
-void ScribbleApp::importSettings()
+std::string ScribbleApp::savedSettingsDir() const
 {
-  std::string filename = execDocumentList(DocumentList::CHOOSE_DOC, "xml");
-  if(filename.empty())
-    return;
+  return FSPath(cfgFile).parent().childPath("settings/");
+}
+
+void ScribbleApp::applySettings(const std::string& filename)
+{
   if(!loadSettings(filename)) {
-    messageBox(Error, _("Import Settings"), _("This is not a Write settings file."));
+    messageBox(Error, _("Saved Settings"), _("This is not a Write settings file."));
     return;
   }
   if(!disableConfigSave && !cfg->saveConfigFile(cfgFile.c_str(), true))
     messageBox(Warning, _("Error"), fstring(_("Error saving preferences to \"%s\""), cfgFile.c_str()));
+}
+
+void ScribbleApp::showSavedSettings()
+{
+  SavedSettingsDialog* dialog = new SavedSettingsDialog(savedSettingsDir());
+  asyncDialog(dialog, [this, dialog](int res){
+    if(res == Dialog::ACCEPTED)
+      applySettings(dialog->selected);
+    else if(res == SavedSettingsDialog::IMPORT)
+      importSettings();
+  });
+}
+
+void ScribbleApp::importSettings()
+{
+  const std::string filename = execDocumentList(DocumentList::CHOOSE_DOC, "xml");
+  if(filename.empty())
+    return;
+  const std::string suggested = ScribbleConfig::settingsName(filename);
+  if(suggested.empty()) {
+    messageBox(Error, _("Import Settings"), _("This is not a Write settings file."));
+    return;
+  }
+  const std::string dir = savedSettingsDir();
+  const std::string name = execSettingsNameDialog(suggested, ScribbleConfig::savedSettings(dir));
+  if(name.empty())
+    return;
+  if(!ScribbleConfig::addSavedSettings(dir, filename, name)) {
+    messageBox(Error, _("Import Settings"), _("Error saving a copy of the settings."));
+    return;
+  }
+  applySettings(filename);
 }
 #endif
 

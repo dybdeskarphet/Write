@@ -24,3 +24,22 @@ private:
   typedef std::map<std::string, Widget*> PropGroups_t;
   PropGroups_t propGroups;
 };
+
+// settings files imported earlier: click one to apply it, or delete it
+class SavedSettingsDialog : public Dialog
+{
+public:
+  enum { IMPORT = 2 };  // result, in addition to ACCEPTED (apply `selected`) and CANCELLED
+  SavedSettingsDialog(const std::string& dir);
+  std::string selected;  // path of the clicked settings
+
+private:
+  Widget* createSettingsRow(const ScribbleConfig::SavedSettings& saved);
+
+  Widget* emptyNote = NULL;
+  int numRows = 0;
+};
+
+// ask what to call imported settings; returns "" if cancelled
+std::string execSettingsNameDialog(const std::string& suggested,
+    const std::vector<ScribbleConfig::SavedSettings>& existing);

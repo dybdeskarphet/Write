@@ -43,6 +43,10 @@ public:
   void doCommand(int itemid);
   bool doesClipStrokes(const PageProperties* props, bool applytoall);
   bool setPageProperties(const PageProperties* props, bool applytoall, bool docdefault, bool global, bool undoable = true);
+  // change paper and rule color of every page (keeping each page's size and ruling) and the document default
+  void setPageColors(Color paper, Color rule);
+  // a single page with nothing on it
+  bool isBlank();
   void openURL(const char* url);
   void bookmarkHit(int pagenum, Element* bookmark);
 

@@ -1,0 +1,5 @@
+<map name="Light">
+  <int name="pageColor" value="#FFFFFF"/>
+  <int name="ruleColor" value="#9F0000FF"/>
+  <string name="savedColors" value="#000000,#FF0000,#008000,#0000FF"/>
+</map>

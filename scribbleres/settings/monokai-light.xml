@@ -1,0 +1,5 @@
+<map name="Monokai Light">
+  <int name="pageColor" value="#FAF4F2"/>
+  <int name="ruleColor" value="#BFB9BA"/>
+  <string name="savedColors" value="#29242A,#E14775,#E16032,#CC7A0A,#269D69,#1C8CA8,#2461BC,#7058BE"/>
+</map>

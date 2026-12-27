@@ -754,6 +754,34 @@ bool ScribbleDoc::setPageProperties(const PageProperties* props, bool applytoall
   return clipped;
 }
 
+void ScribbleDoc::setPageColors(Color paper, Color rule)
+{
+  startAction(activeArea->currPageNum | UndoHistory::MULTIPAGE);
+  for(Page* page : document->pages) {
+    page->ensureLoaded();  // getProperties() of an unloaded page is incomplete
+    PageProperties props = page->getProperties();
+    props.color = paper;
+    props.ruleColor = rule;
+    page->setProperties(&props);
+  }
+  endAction();
+  cfg->set("pageColor", int(paper.argb()));
+  cfg->set("ruleColor", int(rule.argb()));
+  pageSizeChanged();
+  updateGhostPage();
+  uiChanged(UIState::SetPageProps);
+  doRefresh();
+}
+
+bool ScribbleDoc::isBlank()
+{
+  if(document->numPages() != 1)
+    return false;
+  Page* page = document->pages[0];
+  page->ensureLoaded();
+  return page->strokeCount() == 0 && !page->isCustomRuling;
+}
+
 void ScribbleDoc::openURL(const char* url)
 {
   // address starting with a '.' (so '.' or '..') is assumed to point to a local file

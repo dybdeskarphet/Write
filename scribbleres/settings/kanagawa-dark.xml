@@ -1,0 +1,5 @@
+<map name="Kanagawa Dark">
+  <int name="pageColor" value="#181616"/>
+  <int name="ruleColor" value="#4D4B48"/>
+  <string name="savedColors" value="#EEEADA,#E46876,#FFA066,#E6C384,#98BB6C,#7AA89F,#7E9CD8,#957FB8"/>
+</map>

@@ -431,9 +431,9 @@ void ScribbleConfig::saveConfig(pugi::xml_node cfgroot, bool skipdefaults)
     node.append_attribute("gap").set_value(float(ii->gap));
     node.append_attribute("flags").set_value(ii->flags);
   }
-  // color schemes - always written to the global config (even if defaults) so they can be edited there
+  // color schemes added by the user (or imported); not stored in document config
   if(!upconfig) {
-    for(const SchemeDef& def : schemeList()) {
+    for(const SchemeDef& def : schemeDefs) {
       node = cfgroot.append_child("scheme");
       node.append_attribute("name").set_value(def.name.c_str());
       node.append_attribute("paper").set_value(def.paper.c_str());
@@ -498,52 +498,111 @@ bool ScribbleConfig::exportFile(const char* path)
   return writeXmlFile(doc, path);
 }
 
-bool ScribbleConfig::importFile(const char* path)
+// a settings file is a <map> element w/ settings, as in the config file; it may list just a few of them
+static pugi::xml_node readSettingsFile(const char* path, pugi::xml_document& doc)
+{
+  if(!doc.load_file(PLATFORM_STR(path)) || !doc.child("map").first_child())
+    return pugi::xml_node();
+  removeLocalSettings(doc.child("map"));
+  return doc.child("map");
+}
+
+int ScribbleConfig::importFile(const char* path)
 {
   pugi::xml_document doc;
-  if(!doc.load_file(PLATFORM_STR(path)))
-    return false;
-  pugi::xml_node root = doc.child("map");
-  if(!root.first_child())
-    return false;
-  removeLocalSettings(root);
+  pugi::xml_node root = readSettingsFile(path, doc);
+  if(!root)
+    return 0;
   if(root.child("pen"))
     pens.clear();  // loadConfig() appends pens
   if(root.child("scheme"))
     schemeDefs.clear();  // the imported list replaces ours
-  return loadConfig(root);
+  if(!loadConfig(root))
+    return 0;
+
+  int res = IMPORTED;
+  if(root.child("pen"))
+    res |= IMPORTED_PENS;
+  if(root.find_child_by_attribute("string", "name", "savedColors"))
+    res |= IMPORTED_PALETTE;
+  if(root.find_child_by_attribute("int", "name", "pageColor")
+      || root.find_child_by_attribute("int", "name", "ruleColor"))
+    res |= IMPORTED_PAGE_COLORS;
+  // a file which has color schemes but no colors of its own is a theme: apply its first scheme
+  if(res == IMPORTED && root.child("scheme")) {
+    const std::vector<ColorScheme> schemes = colorSchemes();
+    if(!schemes.empty()) {
+      std::string pencolors;
+      for(const Color& color : schemes.front().pens)
+        pencolors += fstring("%s#%08X", pencolors.empty() ? "" : ",", color.argb());
+      set("savedColors", pencolors.c_str());
+      set("pageColor", int(schemes.front().paper.argb()));
+      set("ruleColor", int(schemes.front().rule.argb()));
+      res |= IMPORTED_PALETTE | IMPORTED_PAGE_COLORS;
+    }
+  }
+  return res;
 }
 
-// colors are #RRGGBB or #AARRGGBB
-std::vector<ScribbleConfig::SchemeDef> ScribbleConfig::schemeList() const
+std::string ScribbleConfig::settingsName(const std::string& path)
 {
-  if(!schemeDefs.empty())
-    return schemeDefs;
-  return {
-    {"Light", "#FFFFFF", "#9F0000FF", "#000000,#FF0000,#008000,#0000FF"},
-    {"Dark", "#202124", "#608090B0", "#F0F0F0,#FF7B72,#7EE787,#79C0FF"},
-    {"Sepia", "#F5ECD9", "#60795548", "#3E2C23,#A63A28,#4E6B3A,#2F4B6E"},
-    // flavors of github.com/dybdeskarphet/min.nvim w/ default (low) contrast; pens are the foreground color,
-    //  then red, orange, yellow, green, cyan, blue, magenta
-    {"Gruvbox Dark", "#221F1D", "#504945",
-        "#F9F5D7,#EA6962,#E78A4E,#D8A657,#A9B665,#89B482,#7DAEA3,#D3869B"},
-    {"Gruvbox Light", "#FBF1C7", "#BDAE93",
-        "#11110F,#C14A4A,#C35E0A,#B47109,#6C782E,#4C7A5D,#45707A,#945E80"},
-    {"Kanagawa Dark", "#181616", "#4D4B48",
-        "#EEEADA,#E46876,#FFA066,#E6C384,#98BB6C,#7AA89F,#7E9CD8,#957FB8"},
-    {"Kanagawa Light", "#F2ECBC", "#C4BE96",
-        "#2E2E3D,#C84053,#CC6D00,#836F4A,#6F894E,#597B75,#4D699B,#766B90"},
-    {"Monokai Dark", "#191919", "#444444",
-        "#F4F4F4,#FC618D,#FD9353,#FCE566,#7BD88F,#5AD4E6,#6FA5EB,#948AE3"},
-    {"Monokai Light", "#FAF4F2", "#BFB9BA",
-        "#29242A,#E14775,#E16032,#CC7A0A,#269D69,#1C8CA8,#2461BC,#7058BE"}
-  };
+  pugi::xml_document doc;
+  pugi::xml_node root = readSettingsFile(path.c_str(), doc);
+  if(!root)
+    return "";
+  const char* name = root.attribute("name").value();
+  return name[0] ? std::string(name) : FSPath(path).baseName();
+}
+
+std::vector<ScribbleConfig::SavedSettings> ScribbleConfig::savedSettings(const std::string& dir)
+{
+  std::vector<SavedSettings> res;
+  for(const std::string& file : lsDirectory(FSPath(dir))) {
+    const FSPath path = FSPath(dir).child(file);
+    if(path.extension() != "xml")
+      continue;
+    const std::string name = settingsName(path.path);
+    if(!name.empty())
+      res.push_back({name, path.path});
+  }
+  std::sort(res.begin(), res.end(), [](const SavedSettings& a, const SavedSettings& b){
+    return toLower(a.name) != toLower(b.name) ? toLower(a.name) < toLower(b.name) : a.name < b.name;
+  });
+  return res;
+}
+
+bool ScribbleConfig::addSavedSettings(
+    const std::string& dir, const std::string& srcpath, const std::string& name)
+{
+  pugi::xml_document doc;
+  pugi::xml_node root = readSettingsFile(srcpath.c_str(), doc);
+  if(!root || name.empty())
+    return false;
+  // dir can be relative (to current folder), which createPath() doesn't handle
+  if(!FSPath(dir).exists() && !createDir(dir) && !createPath(FSPath(dir)))
+    return false;
+  // the name is stored in the file, so it can contain anything
+  if(!root.attribute("name"))
+    root.append_attribute("name");
+  root.attribute("name").set_value(name.c_str());
+
+  std::string dest;
+  for(const SavedSettings& saved : savedSettings(dir)) {
+    if(saved.name == name)
+      dest = saved.path;
+  }
+  for(int ii = 1; dest.empty(); ++ii) {
+    const FSPath path = FSPath(dir).child(fstring("settings-%d.xml", ii));
+    if(!path.exists())
+      dest = path.path;
+  }
+  return writeXmlFile(doc, dest.c_str());
 }
 
 std::vector<ColorScheme> ScribbleConfig::colorSchemes() const
 {
   std::vector<ColorScheme> schemes;
-  for(const SchemeDef& def : schemeList()) {
+  for(const SchemeDef& def : schemeDefs) {
     ColorScheme scheme = {def.name, parseColor(def.paper.c_str()),
         parseColor(def.rule.c_str(), Color(Page::DEFAULT_RULE_COLOR)), {}};
     for(auto& s : splitStringRef(def.pens.c_str(), ',', true)) {

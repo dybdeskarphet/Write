@@ -82,7 +82,12 @@ public:
   void openPreferences();
   void applyConfig();
   void exportSettings();
+  // settings files imported earlier, to apply or delete them
+  void showSavedSettings();
+  // choose a settings file, name it, keep a copy and apply it
   void importSettings();
+  void applySettings(const std::string& filename);
+  std::string savedSettingsDir() const;
   void setPenColors(const std::vector<Color>& colors);
   void resetDocPrefs();
   bool loadClippingsDoc();

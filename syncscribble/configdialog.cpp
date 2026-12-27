@@ -4,6 +4,7 @@
 #include "basics.h"
 #include "scribbleapp.h"
 #include "mainwindow.h"  // only for getting bounds for insetting
+#include "usvg/svgpainter.h"  // elideText
 
 
 ConfigDialog::ConfigDialog(ScribbleConfig* _cfg) : Dialog(createDialogNode()), cfg(_cfg)
@@ -200,8 +201,8 @@ void ConfigDialog::init()
         // close dialog first (keeping changes for export), then show file chooser
         Widget* cfgbtns = createRow({}, "5 0", "space-between");
         cfgbtns->node->addClass("button-container");
-        Button* importbtn = createPushbutton(_("Import Settings"));
-        importbtn->onClicked = [mw, this](){ ScribbleApp* a = mw; finish(CANCELLED); a->importSettings(); };
+        Button* importbtn = createPushbutton(_("Saved Settings"));
+        importbtn->onClicked = [mw, this](){ ScribbleApp* a = mw; finish(CANCELLED); a->showSavedSettings(); };
         cfgbtns->addWidget(importbtn);
         Button* exportbtn = createPushbutton(_("Export Settings"));
         exportbtn->onClicked = [mw, this](){ ScribbleApp* a = mw; accept(); finish(ACCEPTED); a->exportSettings(); };
@@ -313,3 +314,101 @@ void ConfigDialog::accept()
       PLATFORM_LOG("Invalid config key: %s\n", name);
   }
 }
+
+#if !PLATFORM_IOS
+SavedSettingsDialog::SavedSettingsDialog(const std::string& dir) : Dialog(createDialogNode())
+{
+  Widget* list = createColumn();
+  list->node->setAttribute("box-anchor", "hfill");  // vertical scrolling only
+  ScrollWidget* scrollWidget = new ScrollWidget(new SvgDocument(), list);
+  scrollWidget->node->setAttribute("box-anchor", "fill");
+
+  Widget* dialogBody = selectFirst(".body-container");
+  dialogBody->node->setAttribute("box-anchor", "fill");
+  dialogBody->node->setAttribute("layout", "box");  // change from flex to box
+  dialogBody->node->removeAttr("flex-direction");
+  dialogBody->node->restyle();  // needed to pick up layout attribute changes
+  dialogBody->addWidget(createFillRect());
+  dialogBody->addWidget(scrollWidget);
+  Rect pbbox = ScribbleApp::win->winBounds();
+  setWinBounds(Rect::centerwh(pbbox.center(),
+      std::min(pbbox.width() - 20, Dim(360)), std::min(pbbox.height() - 60, Dim(460))));
+
+  list->setMargins(4, 8);
+  for(const ScribbleConfig::SavedSettings& saved : ScribbleConfig::savedSettings(dir)) {
+    list->addWidget(createSettingsRow(saved));
+    ++numRows;
+  }
+  emptyNote = new Widget(createTextNode(_("No saved settings.\nImport a settings file to add one.")));
+  emptyNote->setMargins(12, 0);
+  emptyNote->setVisible(numRows == 0);
+  list->addWidget(emptyNote);
+
+  setTitle(_("Saved Settings"));
+  addButton(_("Import..."), [this](){ finish(IMPORT); });
+  cancelBtn = addButton(_("Close"), [this](){ finish(CANCELLED); });
+}
+
+Widget* SavedSettingsDialog::createSettingsRow(const ScribbleConfig::SavedSettings& saved)
+{
+  Button* applyBtn = createPushbutton(saved.name.c_str());
+  applyBtn->node->setAttribute("box-anchor", "hfill");
+  SvgPainter::elideText(static_cast<SvgText*>(applyBtn->selectFirst(".title")->node), 240);
+  Button* deleteBtn = createToolbutton(SvgGui::useFile("icons/ic_menu_discard.svg"), _("Delete"));
+  Widget* row = createRow({applyBtn, deleteBtn});
+  row->setMargins(2, 0);
+
+  const std::string path = saved.path, name = saved.name;
+  applyBtn->onClicked = [this, path](){ selected = path; finish(ACCEPTED); };
+  deleteBtn->onClicked = [this, path, name, row](){
+    if(ScribbleApp::messageBox(ScribbleApp::Question, _("Delete Saved Settings"),
+        fstring(_("Delete \"%s\"?"), name.c_str()), {_("Delete"), _("Cancel")}) != _("Delete"))
+      return;
+    if(!removeFile(path)) {
+      ScribbleApp::messageBox(ScribbleApp::Error, _("Delete Saved Settings"), _("Error deleting file."), {_("OK")});
+      return;
+    }
+    row->setVisible(false);  // don't delete the row, since we're in one of its handlers
+    emptyNote->setVisible(--numRows == 0);
+  };
+  return row;
+}
+
+std::string execSettingsNameDialog(const std::string& suggested,
+    const std::vector<ScribbleConfig::SavedSettings>& existing)
+{
+  Dialog* dialog = createDialog(_("Name Saved Settings"));
+  TextEdit* nameEdit = createTextEdit();
+  setMinWidth(nameEdit, 300);
+  Widget* replaceNote = new Widget(createTextNode(_("Replaces the saved settings with this name")));
+  replaceNote->setMargins(6, 0, 0, 0);
+
+  Widget* dialogBody = dialog->selectFirst(".body-container");
+  dialogBody->addWidget(nameEdit);
+  dialogBody->addWidget(replaceNote);
+  dialogBody->setMargins(8, 8, 0, 8);
+  dialog->acceptBtn = dialog->addButton(_("OK"), [dialog](){ dialog->finish(Dialog::ACCEPTED); });
+  dialog->cancelBtn = dialog->addButton(_("Cancel"), [dialog](){ dialog->finish(Dialog::CANCELLED); });
+
+  nameEdit->onChanged = [dialog, replaceNote, existing](const char* s){
+    const std::string name = trimStr(s);
+    dialog->acceptBtn->setEnabled(!name.empty());
+    bool exists = false;
+    for(const ScribbleConfig::SavedSettings& saved : existing)
+      exists = exists || saved.name == name;
+    // force resize to fit the note, as NewDocDialog does
+    if(dialog->isVisible() && replaceNote->isVisible() != exists)
+      dialog->setWinBounds(Rect::centerwh(dialog->winBounds().center(), dialog->winBounds().width(), 0));
+    replaceNote->setVisible(exists);
+  };
+  nameEdit->setText(suggested.c_str());
+  nameEdit->onChanged(suggested.c_str());
+  dialog->focusedWidget = nameEdit;
+  nameEdit->selectAll();
+
+  const bool accepted = Application::execDialog(dialog) == Dialog::ACCEPTED;
+  const std::string name = accepted ? trimStr(nameEdit->text()) : std::string();
+  delete dialog;
+  return name;
+}
+#endif

@@ -69,6 +69,7 @@ private:
   //Button* comboPressure;
   Button* comboSavePen;
   Menu* schemeMenu;
+  Button* schemeItem;  // hidden if there are no color schemes
   void rebuildSchemeMenu();
   ColorEditBox* colorPicker;
   SpinBox* spinWidth;

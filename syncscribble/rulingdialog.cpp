@@ -123,8 +123,12 @@ RulingDialog::RulingDialog(ScribbleDoc* doc) : Dialog(createDialogNode()), scrib
   dialogBody->addWidget(createIndentRow(_("X Ruling"), spinXRuling));
   dialogBody->addWidget(createIndentRow(_("Y Ruling"), spinYRuling));
   dialogBody->addWidget(createIndentRow(_("Left Margin"), spinLeftMargin));
-  dialogBody->addWidget(createTitledRow(_("Color scheme"), comboColors));
-  dialogBody->addWidget(createIndentRow(_("Use its pen colors"), cbSchemePens));
+  Widget* schemeRow = createTitledRow(_("Color scheme"), comboColors);
+  Widget* schemePensRow = createIndentRow(_("Use its pen colors"), cbSchemePens);
+  schemeRow->setVisible(!schemes.empty());  // schemes only come from the user's settings
+  schemePensRow->setVisible(!schemes.empty());
+  dialogBody->addWidget(schemeRow);
+  dialogBody->addWidget(schemePensRow);
   dialogBody->addWidget(colorbtns);
   const char* strapply = doc->numSelPages > 0 ? "Apply to selected pages" : "Apply to all existing pages";
   dialogBody->addWidget(createTitledRow(_(strapply), cbApplyToAll));
