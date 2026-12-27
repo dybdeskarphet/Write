@@ -95,6 +95,7 @@ protected:
   void doDblClickAction(Point pos) override;
   void doMotionEvent(const InputEvent& event, inputevent_t eventtype) override;
   void doCancelAction(bool refresh = true) override;
+  void startCrop();
 
   Page* page(int n) const;
   int numPages() const;

@@ -1369,6 +1369,30 @@ int ScribbleArea::selectionHit(Point pos, bool touch)
 }
 
 // For handling touch events, see the touch/fingerpaint example
+// cropping works on the image's own pixels, so for a rotated or flipped image, crop a transformed copy
+void ScribbleArea::startCrop()
+{
+  Element* s = currSelection->strokes.front();
+  const Transform2D& tf = s->node->getTransform();
+  if(tf.isRotating() || tf.xscale() < 0 || tf.yscale() < 0) {
+    Element* t = s->cloneNode();
+    SvgImage* svgimg = static_cast<SvgImage*>(t->node);
+    if(svgimg->srcRect.isValid() && svgimg->srcRect != Rect::wh(svgimg->m_image.width, svgimg->m_image.height))
+      svgimg->m_image = svgimg->m_image.cropped(svgimg->srcRect);
+    svgimg->srcRect = Rect();
+    // actually, we should extract just the rotation from tf, and apply scale to viewport rect
+    svgimg->m_image = svgimg->m_image.transformed(tf);
+    svgimg->m_bounds = tf.mapRect(svgimg->m_bounds);
+    t->node->setTransform(Transform2D());
+    // show copy, hide original
+    currPage->contentNode->addChild(t->node, s->node);
+    currSelection->removeStroke(s);
+    currSelection->addStroke(t);
+    tempSelection = new Selection(currSelection->page, Selection::STROKEDRAW_NONE);
+    tempSelection->addStroke(s);
+  }
+}
+
 void ScribbleArea::doPressEvent(const InputEvent& event)
 {
   int modemod = event.modemod;
@@ -1565,28 +1589,8 @@ void ScribbleArea::doPressEvent(const InputEvent& event)
     pathSelector->selectPath(pos, PATHSELECT_RADIUS/mZoom);
     break;
   case MODE_CROPSEL:
-  {
-    Element* s = currSelection->strokes.front();
-    const Transform2D& tf = s->node->getTransform();
-    if(tf.isRotating() || tf.xscale() < 0 || tf.yscale() < 0) {
-      Element* t = s->cloneNode();
-      SvgImage* svgimg = static_cast<SvgImage*>(t->node);
-      if(svgimg->srcRect.isValid() && svgimg->srcRect != Rect::wh(svgimg->m_image.width, svgimg->m_image.height))
-        svgimg->m_image = svgimg->m_image.cropped(svgimg->srcRect);
-      svgimg->srcRect = Rect();
-      // actually, we should extract just the rotation from tf, and apply scale to viewport rect
-      svgimg->m_image = svgimg->m_image.transformed(tf);
-      svgimg->m_bounds = tf.mapRect(svgimg->m_bounds);
-      t->node->setTransform(Transform2D());
-      // show copy, hide original
-      currPage->contentNode->addChild(t->node, s->node);
-      currSelection->removeStroke(s);
-      currSelection->addStroke(t);
-      tempSelection = new Selection(currSelection->page, Selection::STROKEDRAW_NONE);
-      tempSelection->addStroke(s);
-    }
+    startCrop();
     break;
-  }
   case MODE_SCALESEL:
   case MODE_SCALESELW:
   case MODE_ROTATESEL:
@@ -2297,6 +2301,7 @@ void ScribbleArea::doCancelAction(bool refresh)
       Element* t = currSelection->strokes.front();
       currPage->contentNode->removeChild(t->node);
       currSelection->removeStroke(t);
+      tempSelection->clear();  // else clearTempSelection() would unselect s again
       currSelection->addStroke(s);
       t->deleteNode();
     }

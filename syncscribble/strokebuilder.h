@@ -66,7 +66,7 @@ protected:
   void removePoints(int n) override;
 
 private:
-  Dim width;
+  Dim dirtyPad;  // how far painting can extend from the path's points
   Rect dirty;
 };
 

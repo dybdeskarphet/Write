@@ -69,8 +69,10 @@ StrokeBuilder* StrokeBuilder::create(const ScribblePen& pen)
 
 // builder for stroked (non-pressure sensitive) stroke
 
-StrokedStrokeBuilder::StrokedStrokeBuilder(const ScribblePen& pen) : width(pen.width)
+StrokedStrokeBuilder::StrokedStrokeBuilder(const ScribblePen& pen)
 {
+  // a miter corner can extend by the miter limit (4) times half the width
+  dirtyPad = pen.hasFlag(ScribblePen::TIP_FLAT) ? 2*pen.width : pen.width/2;
   SvgPath* svgPath = new SvgPath();
   stroke = svgPath->path();
   svgPath->setAttr<color_t>("fill", Color::NONE);
@@ -115,7 +117,7 @@ void StrokedStrokeBuilder::removePoints(int n)
 
 Rect StrokedStrokeBuilder::getDirty()
 {
-  Rect r = dirty.pad(width/2);
+  Rect r = dirty.pad(dirtyPad);
   dirty = Rect();
   return r;
 }

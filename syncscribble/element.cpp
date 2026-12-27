@@ -601,8 +601,10 @@ void Element::applyTransform(const ScribbleTransform& tf)
       if(!penPoints.empty())
         fromPenPoints(penPoints);
     }
-    else  // this will apply to any stroked path ... limit to STROKE_PEN_CLASS?
+    else {  // this will apply to any stroked path ... limit to STROKE_PEN_CLASS?
       pathnode->path()->transform(pttf);
+      penPoints.clear();  // cached for free eraser; no longer matches path
+    }
     if(tf.xscale() != tf.yscale() && pathnode->pathType() == SvgNode::CIRCLE)
       pathnode->m_pathType = SvgNode::PATH;
   }

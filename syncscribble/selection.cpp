@@ -652,8 +652,15 @@ static bool isNearPoint(Point p, Dim radius, SvgNode* node)
 
   const Path2D& path = *static_cast<SvgPath*>(node)->path();
   const Transform2D tf = node->totalTransform();
-  Dim dist = tf.isIdentity() ? path.distToPoint(p) : Path2D(path).transform(tf).distToPoint(p);
-  return dist < radius;
+  Path2D transformed;
+  if(!tf.isIdentity())
+    transformed = Path2D(path).transform(tf);
+  const Path2D& shown = tf.isIdentity() ? path : transformed;
+  // anywhere on a wide stroke counts, not just its center line
+  if(node->getColorAttr("stroke", Color::NONE) != Color::NONE)
+    radius += node->getFloatAttr("stroke-width", 0)*tf.avgScale()/2;
+  return shown.distToPoint(p) < radius
+      || (node->getColorAttr("fill", Color::NONE) != Color::NONE && shown.contains(p));
 }
 
 bool PathSelector::selectHit(Element* s)
