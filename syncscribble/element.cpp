@@ -698,7 +698,7 @@ void Element::applyStyle(SvgPainter* svgp) const
       sel = parent->selection();
       parent = parent->parent();
     }
-    if(sel && sel->drawType() == Selection::STROKEDRAW_SEL && !FORCE_NORMAL_DRAW) {
+    if(sel && sel->drawType() == Selection::STROKEDRAW_SEL && !sel->highlightHidden() && !FORCE_NORMAL_DRAW) {
       Dim width = painter->strokeWidth();
       bool hasFill = !painter->fillBrush().isNone();
       bool hasStroke = !painter->strokeBrush().isNone();

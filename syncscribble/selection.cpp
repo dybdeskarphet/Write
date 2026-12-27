@@ -332,6 +332,15 @@ void Selection::setDrawType(StrokeDrawType newtype)
   }
 }
 
+void Selection::setHighlightHidden(bool hidden)
+{
+  if(m_highlightHidden != hidden) {
+    for(Element* s : strokes)
+      s->node->setDirty(SvgNode::PIXELS_DIRTY);
+    m_highlightHidden = hidden;
+  }
+}
+
 // clipboard must preserve z-order (doesn't matter for other Selection operations, which is why we don't
 //  keep our stroke list sorted)
 void Selection::toSorted(Clipboard* dest) const

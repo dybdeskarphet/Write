@@ -77,12 +77,16 @@ public:
   void drawBG(Painter* painter);
   void setDrawType(StrokeDrawType newtype);
   StrokeDrawType drawType() const { return m_drawType; }
+  // strokes are drawn normally while the selection is dragged: drawing the highlight costs much more
+  void setHighlightHidden(bool hidden);
+  bool highlightHidden() const { return m_highlightHidden; }
   bool xchgBGDirty(bool b);
 
 //private:
   void doSelect();
 
   StrokeDrawType m_drawType;
+  bool m_highlightHidden = false;
 };
 
 // clipboard owns its strokes, unlike Selection

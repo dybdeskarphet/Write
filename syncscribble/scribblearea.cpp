@@ -1650,6 +1650,11 @@ void ScribbleArea::doMoveEvent(const InputEvent& event)
   Dim dx = pos.x - prevPos.x;
   Dim dy = pos.y - prevPos.y;
   int line = currPage->getLine(pos.y);
+  // dragging a selection (move, scale, or rotate)
+  int modetype = ScribbleMode::getModeType(currMode);
+  if(currSelection && (modetype == MODE_MOVESEL || currMode == MODE_SCALESEL || currMode == MODE_SCALESELW
+      || currMode == MODE_ROTATESEL || currMode == MODE_ROTATESELW))
+    currSelection->setHighlightHidden(true);
   switch(currMode) {
   case MODE_PAN:
     panZoomMove(event, event.points.size(), event.points.size());
@@ -1895,6 +1900,8 @@ void ScribbleArea::doReleaseEvent(const InputEvent& event)
     return;
   }
 
+  if(currSelection)
+    currSelection->setHighlightHidden(false);
   // restore original page size (MODE_INSERTSPACE)
   setPageDims(initialPageSize.width(), initialPageSize.height(), true);
   // no changes are made to persistent data structures until release event
@@ -2239,6 +2246,8 @@ void ScribbleArea::doCancelAction(bool refresh)
 {
   // Should we also call BookmarkView's doCancelAction() in case it's scrolling?
   ScribbleView::doCancelAction();
+  if(currSelection)
+    currSelection->setHighlightHidden(false);
   switch(currMode) {
   case MODE_NONE:
     groupStrokes();
