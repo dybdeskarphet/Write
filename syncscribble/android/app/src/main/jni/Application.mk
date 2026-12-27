@@ -1,5 +1,5 @@
 # See https://developer.android.com/ndk/guides/cpp-support
-APP_STL := c++_shared
+APP_STL := c++_static
 
 # these are set in build.gradle now
 #APP_ABI := armeabi-v7a arm64-v8a x86 x86_64

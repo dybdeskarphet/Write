@@ -38,9 +38,7 @@ import android.provider.Settings;
 public class MainActivity extends com.styluslabs.ugui.MainActivity
 {
   static {
-    // must load C++ runtime explicitly on API < 23
-    try { System.loadLibrary("c++_shared"); } catch(UnsatisfiedLinkError e) {}
-    System.loadLibrary("main");
+    System.loadLibrary("main");  // C++ runtime is linked statically (see Application.mk)
   }
 
   // see androidhelper.cpp
