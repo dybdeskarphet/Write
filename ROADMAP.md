@@ -1,55 +1,191 @@
-# Bug-fix roadmap
+# Roadmap
 
-One item at a time. An item is done only when every step of the loop passes.
+Audit of 2026-12-27. Findings are ordered by risk. One item at a time; tick a box only when its test passes.
 
 ## Loop per item
 
-1. Write a test for the bug (where it can be tested on Linux).
-2. Fix it with the smallest change; no new dependencies, no needless slowdown.
-3. Note what can't be verified here.
+1. Write a test that fails (where it can be tested on Linux).
+2. Fix with the smallest change; no new dependencies.
+3. Build, run the new test and the suite that covers the area. Note what can't be verified here.
+4. Full `WriteTest` at the end of each phase.
 
-## At the end, once for items 6 onwards
+Marks: `?` = plausible, not fully traced · `[ugui]` = lives in the `ugui` submodule, which points to upstream
+(needs your own fork before it can be pushed) · `[device]` = needs the tablet to verify.
 
-- Full `WriteTest`, including the GL redraw run.
-- Linux release and APK builds.
-- Tick the boxes only after this passes.
+Baseline (commit 741521a): build OK, all `WriteTest` suites pass with 0 failures.
 
-## Data loss
+## Phase 1: security and data loss
 
-- [x] 1. Atomic saves: write a temp file, fsync, rename over the original
-      - extra cost on ext4/NVMe: ~3 ms (1 MB doc), ~16 ms (10 MB), ~71 ms (50 MB)
-      - not verified: Android device; Windows still writes in place; multi-file docs are atomic per file only
-- [x] 2. A failed page-file write must be reported
-      - page files are now written atomically too; saving many pages at once costs one fsync per page
-      - not verified: Android device
-- [x] 3. Cross-storage move must not delete the source after a failed copy (`ulib`)
-      - failed copies are now reported too; the edit lives in the `ulib` submodule
-      - not verified: SD card on a device
-- [x] 4. Damaged pages must be flagged, not accepted as good
-      - also fixed: `usvg` never stored the parse result for files (edit lives in that submodule)
-      - saving such a doc now refuses and offers a copy; if Android kills the app first, new strokes are lost
-- [x] 5. Cancelled "save a copy" must not leave the damaged original bound
-      - same for foreign files; "Open anyway" still saves to the original, as chosen
-- [x] 6. `.svgz` page index overflow at 1021 pages
+- [x] 1. A link in a document can run shell commands (`scribbleapp.cpp` `openURL`)
+- [x] 2. Copy/cut of pages not yet viewed gives blank pages (`scribbledoc.cpp` ID_COPYSEL)
+- [x] 3. Edits made after undoing a ruling/color change are never saved (`PageChangedItem::discard`)
+- [x] 4. Deleting from trash follows symlinks and deletes the target's files (`ulib` `removeDir`)
+- [x] 5. "Undo delete" overwrites a newer file of the same name (`documentlist.cpp`)
+- [x] 6. Esc/Back on "Save conflict" discards your edits; on "Damaged document" it means "Open anyway"
+      - both dialogs have a test
+- [x] 7. A config file that fails to parse is overwritten with defaults
+      - a copy is kept as `write.xml.bad` and a notice stays on screen until closed
+- [x] 8. Config file and settings export are not written atomically
+- [x] 9. Cancelled Save As after a lazy load error lets the next save overwrite the original
+- [x] 10. Damaged page in multi-file `.html`: its file gets overwritten; insert/delete undo removes the wrong page
+      - a copy of the damaged page file is kept as `..._pageNNN.svg.bad`
+- [x] 11. A `.gz` document is saved uncompressed and then can't be opened
+- [x] 12. Free eraser drops images and other content inside links
+- [x] 13. Linux: unsaved work is lost on SIGTERM/SIGHUP or a stray X error
+      - done in `syncscribble/linuxsafety.cpp`, no `ugui` change; checked on the real binary under Xvfb
+      - the non-fatal X error handler itself has no test (nothing provokes a stray error here)
 
-## Quick wins
+## Phase 2: crashes and hostile files
 
-- [x] 7. 16 KB page alignment for the Android libraries (checked in the APK)
-- [x] 8. Pasting a corrupt image must not add a blank object
+- [x] 14. Double-tap or pinch below the last page dereferences a null page
+- [x] 15. "Clear Doc. Config." leaves views pointing to freed memory
+- [x] 16. A self-referencing external `<use>` or `<image>` overflows the stack (`usvg`)
+- [x] 17. `.svgz` block index and page list are not validated (out-of-bounds reads, even when listing a folder)
+- [x] 18. Malformed hyperref groups, chisel paths and undecodable images cause memory errors (`element.cpp`)
+- [ ] 19. Sanitizer errors in the current test run: misaligned access in `miniz` and division by zero in
+      `stb_truetype.h:3199` (both third party, probably leave)
+      - the `ugui` one (division by zero in layout) is fixed
 
-## Android (builds only: needs a device to verify)
+## Phase 3: whiteboard sync
 
-Ticked means written and compiling, not tried.
+- [x] 20. Server messages without a uuid are taken as our own echo (offline edits never shared)
+- [x] 21. User name is not XML-escaped: `O'Brien`'s edits are dropped by everyone
+- [x] 22. Stray bytes before a gzip header loop every client forever, also later joiners
+- [x] 23. Incoming XML not validated (`<addpage/>` crashes every joiner; short `transform` over-reads)
+- [x] 24. Undo after a remote page add/delete removes the wrong page; zero-page documents possible
+      - both also crashed (use-after-free)
+- [x] 25. Remote stroke delete leaves dangling pointers in local undo items
+- [x] 26. A client can stay "connecting" forever and share nothing
+- [x] 27. Reconnect replays on top of unsent edits, so clients diverge
+- [x] 28. A whiteboard title can write outside the current folder (`../`)
+- [x] 29. Server has no limits on request size, history or idle connections
+      - request size was already capped; added connection, per-board history and join-timeout limits
+- [x] 30. Read-only (`rxonly`) boards are enforced only by the client
+      - only as strong as user identity: without an authenticating proxy, anyone can claim the creator's name
+- [x] 31. Old relay: half-written data survives reconnect
+- [x] 32. Server: a failed send reorders live data against history
+- [x] 33. Restarted session can upload the document twice
 
-- [x] 9. Storage-access prompt must not exit while saving
-- [x] 10. SD card in the Drives menu (official #31); likely read-only on Android 10 and older
-- [x] 11. Respect photo orientation (Android 7+)
-- [x] 12. "Open with" for cloud and mail files (opens a copy in `Android/data/.../Imported`)
-- [x] 13. Old intent replayed from Recents; oversized clipboard copy now shows a message
+## Phase 4: other bugs
+
+- [x] 34. Folders can't be deleted or moved across filesystems (trash is in `/tmp`)
+- [x] 35. "Reset Preferences" keeps old values and makes new pages 0x0
+- [x] 36. Turning autosave off needs a restart
+      - only autosave was checked; other settings that need a restart are not covered
+- [x] 37. Import Settings loses bookmark color and tool modes
+      - tool modes have no own test
+- [x] 38. "Config Edit" changes are undone by OK
+- [x] 39. Built-in color schemes are frozen at first save (new ones never appear)
+      - schemes saved by earlier builds are treated as your own and stay as they are
+- [x] 40. Color schemes recolor the highlighter; new ruled documents ignore the rule color
+- [x] 41. Exported settings carry platform defaults (e.g. Android toolbar onto Linux)
+- [x] 42. Folder names containing a dot are truncated on rename and paste
+- [x] 43. Picking an image or export folder changes the document folder
+- [x] 44. Cancelling Save As for a read-only file counts as a failed open
+- [x] 45. Create Link: clicking empty space in the bookmark picker erases a typed URL
+- [x] 46. Free eraser hits the wrong pixels on a cropped image
+- [x] 47. Scaled strokes keep stale eraser points (`penPoints`)
+- [x] 48. Cancelling a crop on a rotated image leaves it half selected
+- [x] 49. Stroke eraser ignores stroke width and filled interiors
+      - curves are approximated by their control points
+- [x] 50. Small wheel/touchpad deltas are truncated
+- [x] 51. Wide flat-tip pen leaves miter corners unpainted
+
+## Phase 5: performance
+
+- [x] 52. `WriteTest --perf` renders nothing; fix it first, add erase, lasso, zoom and many-page cases
+      - use a `DEBUG=0` build; `--gl` times the GPU renderer
+Measured 2026-12-27 with `WriteTest --perf` (`DEBUG=0`, 1521 strokes on screen, AMD GPU / software), per
+input event. Open items below were measured but not changed.
+
+- [x] 53. Every pan or zoom step re-draws all visible strokes
+      - GL only: a copy of the view is moved (or stretched) during a pan or pinch gesture and its fling;
+        pan 23.9 -> 4.4 ms, pinch zoom 29.7 -> 6.9 ms; software renderer, wheel scrolling, and zoom buttons
+        unchanged
+- [x] 54. Dragging a large selection is slow
+      - highlight hidden while dragging: 143 / 86 -> 36 / 26 ms
+- [ ] 55. Stroke eraser rescans the whole page every few pixels
+      - 2 ms even with 20,000 strokes: not worth changing
+- [ ] 56. Free eraser clones strokes it doesn't touch
+      - 1 ms: not worth changing
+- [ ] 57. Delete/cut/undo of many strokes is O(n*k)
+      - 20,000 strokes: delete 7 ms, undo 22 ms: not worth changing
+- [ ] 58. Free erase over an image keeps a full pixel copy even when nothing changed
+      - part done with item 12: untouched images are no longer marked changed; undo memory not measured
+- [ ] 59. An edit on page 1 re-serializes and recompresses every later page on save
+      - 80 ms for 200 pages of 100 simple strokes; changing it risks the file format
+- [x] 60. Shrunken photos are re-scaled and re-encoded on every save
+      - cropped images too; the first save after opening still encodes once
+- [x] 61. Fling and autoscroll run at about 30 fps
+      - timer is now 16 ms; whether frames keep up depends on item 53
+- [ ] 62. Long strokes cost O(n^2)
+      - under 1 ms per point at 4,000 points: not worth changing
+- [ ] 63. Lasso is slow with many strokes
+      - 10 ms per point, of which hit testing is under 1 ms; the rest is drawing (see 53)
+- [ ] 64. `maxMemoryMB` does nothing: loaded pages are never unloaded
+      - upstream disabled unloading on purpose (comment in `document.cpp`); left alone
+- [x] 65. Whiteboard join copies up to 1 MB per message
+      - fixed with item 22; join time not measured
+- [ ] 66. Bookmarks panel redoes its work on every repaint `?`
+      - 1 ms per redraw when scrolled to the end of 200 pages (20,000 strokes): not worth changing; the
+        document list only rebuilds on user actions
+
+## Phase 6: Linux desktop and Android
+
+- [x] 67. Pen up waits for the next motion event; quick dots can be lost `[ugui]` `[device]`
+      - tested w/ synthetic events; not tried w/ a tablet (also 72, 74)
+- [x] 68. Focus-in starts two clipboard transfers `[ugui]`
+- [x] 69. Text fields paste stale text `[ugui]`
+- [x] 70. UI scale ignores `Xft.dpi` `[ugui]`
+      - followed only if set to something other than 96
+- [x] 71. No smooth touchpad scrolling or pinch zoom `[ugui]` `[device]`
+      - tested w/ synthetic events; not tried w/ a touchpad
+- [x] 72. A tablet plugged in later may have no pressure `[ugui]` `[device]`
+- [x] 73. Keypad Enter does nothing; long IME text is cut `[ugui]`
+- [x] 74. Missing tablet axes read as 0; no tilt `[ugui]` `[device]`
+- [x] 75. Android: canceled palm touches are kept, stylus input is batched `[ugui]` `[device]`
+      - builds; not tried on a device
+- [x] 76. Android: links to local non-Write files do nothing `[device]`
+      - builds; not tried on a device
+- [x] 77. Android: transparent pixels of inserted images are darkened `[device]`
+      - builds, conversion tested on desktop; not tried on a device
+- [x] 78. HTTPS silently unavailable in the NixOS build; no installable Nix package
+      - `nix build`; HTTPS tested against a local server (request sent; untrusted certificate rejected)
+- [x] 79. `setup.sh`/`INSTALL` still install SDL2 and break on paths with spaces
+
+## Phase 7: build and CI
+
+- [x] 80. Nightly is published even when tests fail
+      - workflow linted, not yet run on GitHub
+- [ ] 81. CI runs an unpinned Gradle wrapper with signing secrets in the environment
+      - not done: downloading the files to pin was not permitted. Plan: `gww` fetches `gradlew` and the jar
+        from a fixed tag and checks SHA-256; add `distributionSha256Sum` to `gradle-wrapper.properties`
+- [x] 82. APK size and LTO (measure before changing) `[device]`
+      - C++ runtime linked statically: 6.77 -> 6.37 MB; builds, not tried on a device
+      - LTO not used: 81 KB bigger than static linking alone
+      - dropping `x86_64` (emulators, some Chromebooks) would save another 1.4 MB: not done
+      - Gradle doesn't notice changes to the included `Makefile`; use `./gww clean assembleRelease` after one
+
+## Found while working
+
+- [x] 83. `Write --automation` hangs on exit while its command pipe is open (developer mode only)
+- [x] 84. Sync tests 9 and 17 (`WriteTest --sync local`) fail, as they did before this round of fixes
+      - test bugs, not app bugs: random bookmark ids are now ignored in sync runs; `test17_ref.html` was stale
+
+## Later
+
+- More paper styles
+
+## Done earlier (2026-12-25)
+
+Atomic document saves, failed page writes reported, safe cross-storage move, damaged pages flagged, cancelled
+"save a copy" unbinds, `.svgz` over 1021 pages, 16 KB page alignment, corrupt image paste, Android storage
+prompt, SD card, photo orientation, "Open with", Recents/clipboard.
+
+Still to check on the tablet: storage-permission save, photo rotation, "Open with", Recents, large clipboard.
 
 ## Notes
 
-- Fixes are committed on `master`, one per commit.
-- `ulib/`, `usvg/` and `scribbletest/` point to your own forks, where the fixes are on the `write-fixes` branch.
+- `ulib/`, `usvg/` and `scribbletest/` point to your own forks, where fixes go on the `write-fixes` branch.
   Push those branches before `master`, or a clone can't fetch the submodules.
-- **The `usvg` fix must be kept with item 4**: without it, multi-file documents load as damaged.
+- **The earlier `usvg` fix must be kept**: without it, multi-file documents load as damaged.
