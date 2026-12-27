@@ -434,10 +434,11 @@ void PenToolbar::setSchemeColors(const std::vector<Color>& colors)
     return;
   savedColors = colors;
   rebuildGrids();
-  // switch current pen too, so we aren't left drawing e.g. black on dark paper
-  if(mode == PEN_MODE) {
+  // switch current pen too, so we aren't left drawing e.g. black on dark paper ... but not a highlighter, which
+  //  draws under the ink and should keep its own color
+  if(mode == PEN_MODE && !(pen.flags & ScribblePen::DRAW_UNDER)) {
     Color color = colors.front();
-    colorPicker->setColor(color.setAlpha(pen.color.alpha()));  // keep highlighter translucent
+    colorPicker->setColor(color.setAlpha(pen.color.alpha()));  // keep translucent pen translucent
     updateColor();
   }
 }

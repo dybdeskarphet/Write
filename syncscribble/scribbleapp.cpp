@@ -250,13 +250,8 @@ void ScribbleApp::init()
 #endif
 
   // setup page sizes on first run
-  if(cfg->Float("pageWidth") == 0) {
-    int w, h;
-    getScreenPageDims(&w, &h);
-    cfg->set("pageWidth", Dim(w));
-    cfg->set("pageHeight", Dim(h));
-    cfg->set("marginLeft", Dim(std::min(100, w/7)));
-  }
+  if(cfg->Float("pageWidth") == 0)
+    setDefaultPageSize(cfg);
 
   // memory limit
   Document::memoryLimit = 1024*1024*size_t(cfg->Int("maxMemoryMB"));  // MB to bytes
@@ -544,6 +539,10 @@ void ScribbleApp::loadConfig()
       }
       return autoSaveInterval;
     });
+  }
+  else if(autoSaveTimer) {
+    gui->removeTimer(autoSaveTimer);
+    autoSaveTimer = NULL;
   }
 }
 
@@ -1641,7 +1640,7 @@ bool ScribbleApp::openOrCreateDoc(bool cancelable)
     if(ruleidx > 0 && ruleidx < 8) {
       PageProperties props(0, 0, RulingDialog::predefRulings[ruleidx][0],
           RulingDialog::predefRulings[ruleidx][1], RulingDialog::predefRulings[ruleidx][2],
-          Color::fromRgb(cfg->Int("pageColor")), RulingDialog::predefRulings[ruleidx][3]);
+          Color::fromRgb(cfg->Int("pageColor")), newDocRuleColor(ruleidx));
       activeDoc()->setPageProperties(&props, true, true, false, false);
     }
     // force multi-file for .html extension, since new file will default to single file because _page001.svg
@@ -2387,18 +2386,30 @@ void ScribbleApp::exportSettings()
     messageBox(Error, _("Export Settings"), _("Error saving settings. Please try a different folder."));
 }
 
+bool ScribbleApp::loadSettings(const std::string& filename)
+{
+  // some settings are held elsewhere while running, so write them to config first and read them back after
+  cfg->set("bookmarkColor", bookmarkColor.argb());
+  cfg->set("toolModes", scribbleMode->saveModes().c_str());
+  if(!cfg->importFile(filename.c_str()))
+    return false;
+  bookmarkColor = Color::fromArgb(cfg->Int("bookmarkColor"));
+  scribbleMode->loadModes(cfg->String("toolModes"));
+  if(penToolbar)
+    penToolbar->reloadSaved();  // before saveConfig() can overwrite the imported colors
+  applyConfig();
+  return true;
+}
+
 void ScribbleApp::importSettings()
 {
   std::string filename = execDocumentList(DocumentList::CHOOSE_DOC, "xml");
   if(filename.empty())
     return;
-  if(!cfg->importFile(filename.c_str())) {
+  if(!loadSettings(filename)) {
     messageBox(Error, _("Import Settings"), _("This is not a Write settings file."));
     return;
   }
-  if(penToolbar)
-    penToolbar->reloadSaved();  // before saveConfig() can overwrite the imported colors
-  applyConfig();
   if(!disableConfigSave && !cfg->saveConfigFile(cfgFile.c_str(), true))
     messageBox(Warning, _("Error"), fstring(_("Error saving preferences to \"%s\""), cfgFile.c_str()));
 }

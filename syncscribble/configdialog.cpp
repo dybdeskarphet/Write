@@ -172,7 +172,7 @@ void ConfigDialog::init()
             valedit->selectAll();
           }
           else {
-            if(cfg->setConfigValue(key.c_str(), valedit->text().c_str())) {
+            if(setValue(key, valedit->text().c_str())) {
               mw->messageBox(ScribbleApp::Info, _("Config value set"), _("Config value set successfully: ") + key);
               valedit->setText("");
             }
@@ -245,10 +245,20 @@ void ConfigDialog::init()
   toggleAdvPrefs(cfg->Bool("showAdvPrefs"));
 }
 
+bool ConfigDialog::setValue(const std::string& key, const char* val)
+{
+  if(!cfg->setConfigValue(key.c_str(), val))
+    return false;
+  editedKeys.insert(key);
+  return true;
+}
+
 void ConfigDialog::resetPrefs()
 {
   cfg->init();
-  accept();  // must accept since config has changed!
+  ScribbleApp::setDefaultPageSize(cfg);
+  // don't call accept(), since controls still show old values
+  finish(ACCEPTED);
 }
 
 void ConfigDialog::toggleAdvPrefs(bool show)
@@ -275,7 +285,7 @@ void ConfigDialog::accept()
   for(size_t ii = 0; ii < allprops.size(); ii++) {
     Widget* p = allprops[ii];
     const char* name = p->node->getStringAttr("__prefname", NULL);
-    if(!name) continue;
+    if(!name || editedKeys.count(name)) continue;
     if(p->node->hasClass("checkbox") && cfg->isInt(name)) {
       // don't write bool unless changed - for bool prefs that support additional values (e.g. =2 to force)
       if(static_cast<CheckBox*>(p)->isChecked() != cfg->Bool(name))
