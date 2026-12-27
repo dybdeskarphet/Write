@@ -1315,9 +1315,53 @@ bool ScribbleApp::openURL(const char* url)
 #elif PLATFORM_OSX
   return strchr(url, ':') ? macosOpenUrl(url) : macosOpenUrl((std::string("http://") + url).c_str());
 #else  // Linux
-  system(fstring("xdg-open '%s' || x-www-browser '%s' &", url, url).c_str());
-  return true;
+  // no shell: url can come from a document; grandchild (reparented to init, so no zombie) waits for xdg-open and
+  //  falls back to x-www-browser if it fails
+  pid_t pid = fork();
+  if(pid == 0) {
+    if(fork() == 0) {
+      int status = 0;
+      pid_t opener = fork();
+      if(opener == 0) {
+        execlp("xdg-open", "xdg-open", url, (char*)NULL);
+        _exit(127);
+      }
+      if(opener < 0 || waitpid(opener, &status, 0) != opener || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        execlp("x-www-browser", "x-www-browser", url, (char*)NULL);
+    }
+    _exit(0);
+  }
+  return pid > 0 && waitpid(pid, NULL, 0) == pid;
 #endif
+}
+
+void ScribbleApp::setDefaultPageSize(ScribbleConfig* config)
+{
+  int w, h;
+  getScreenPageDims(&w, &h);
+  config->set("pageWidth", Dim(w));
+  config->set("pageHeight", Dim(h));
+  config->set("marginLeft", Dim(std::min(100, w/7)));
+}
+
+// rule color for a new document w/ ruling chosen from document list
+Color ScribbleApp::newDocRuleColor(int ruleidx)
+{
+  // use the color of the chosen ruling unless user has configured their own color
+  const Color color = Color::fromArgb(cfg->Int("ruleColor"));
+  if(color.argb() !=Color::fromArgb(ScribbleConfig().Int("ruleColor")).argb())
+    return color;
+  return RulingDialog::predefRulings[ruleidx][3];
+}
+
+std::string ScribbleApp::safeFileName(std::string name)
+{
+  for(char& c : name) {
+    if(strchr("/\\:*?\"<>|", c) || (unsigned char)c < ' ')
+      c = '-';
+  }
+  name.erase(0, name.find_first_not_of(". "));  // no hidden files, and no "." or ".."
+  return name;
 }
 
 /// pen ///
@@ -2768,9 +2812,10 @@ bool ScribbleApp::doSharedDoc(std::string host, const HttpResponse& reply, bool 
   showNotify(_("Connecting..."), 0);
   activeDoc()->openSharedDoc(host.c_str(), swb, master, syncAuthUser, syncAuthPass);
   if(!master) {
-    std::string title = swb.attribute("title").as_string();
+    // title is set by creator of the whiteboard, so don't let it choose the folder
+    std::string title = safeFileName(swb.attribute("title").as_string());
     if(title.empty())
-      title = name;
+      title = safeFileName(name);
 #if PLATFORM_IOS
     onLoadFile("");
     doSaveAs();
