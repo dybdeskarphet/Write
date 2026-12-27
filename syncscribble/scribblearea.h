@@ -159,6 +159,7 @@ protected:
   void drawWatermark(Painter* painter, Page* page, const Rect& dirty);  // for iOS IAP
   void drawImage(Painter* imgpaint, const Rect& dirty) override;
   void drawScreen(Painter* painter, const Rect& dirty) override;
+  bool useSnapshot() const override { return true; }
 
   int currMode;
   Point prevPos;

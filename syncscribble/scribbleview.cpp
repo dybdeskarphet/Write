@@ -1,6 +1,7 @@
 #include "scribbleview.h"
 #include "usvg/svgpainter.h"
 #include "scribblewidget.h"
+#include "viewsnapshot.h"
 
 
 const Dim ScribbleView::zoomSteps[] = {0.1, 0.125, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9,
@@ -56,8 +57,11 @@ void ScribbleView::loadConfig(ScribbleConfig* _cfg)
   scribbleInput->loadConfig();
 }
 
+ScribbleView::~ScribbleView() {}
+
 void ScribbleView::doResizeEvent(const Rect& newsize)
 {
+  invalidateSnapshot();
   screenRect = newsize.toSize();
   viewportRect = screenToDim(screenRect.toSize());
 
@@ -89,7 +93,14 @@ bool ScribbleView::doTimerEvent(Timestamp)
     flingV = Point(xlimit ? 0 : flingV.x, ylimit ? 0 : flingV.y);
     doKineticScroll();
     //needrefresh = true;
-    doRefresh();
+    if(flingV.x != 0 || flingV.y != 0) {
+      updateSnapshot();
+      doRefresh();
+    }
+    else {
+      endGesture();
+      doRefresh();
+    }
   }
   return flingV.x != 0 || flingV.y != 0;
 }
@@ -131,7 +142,9 @@ void ScribbleView::setZoom(Dim newZoom)
   mZoom = std::min(Dim(cfg->Float("MAX_ZOOM")), std::max(Dim(cfg->Float("MIN_ZOOM")), newZoom));
   mScale = mZoom * preScale;
   viewportRect = screenToDim(screenRect.toSize()); /// imgPaint->getSize());
+  const bool valid = snapshotValid;  // zooming doesn't change content
   pageSizeChanged();
+  snapshotValid = valid;
 }
 
 // change zoom by scale factor s, centered at point px, py
@@ -266,14 +279,85 @@ void ScribbleView::reqRepaint()
 
 void ScribbleView::repaintAll(bool imagedirty)
 {
-  if(imagedirty)
+  if(imagedirty) {
     dirtyRectDim = viewportRect;
+    invalidateSnapshot();
+  }
   dirtyRectScreen = screenRect;
+}
+
+Rect ScribbleView::snapshotDest() const
+{
+  const Rect r = snapshot->coveredRect();
+  const Dim s = mScale/snapScale;
+  const Point o(xorigin + panxoffset, yorigin + panyoffset);
+  return Rect::ltrb((r.left - snapOrigin.x)*s + o.x, (r.top - snapOrigin.y)*s + o.y,
+      (r.right - snapOrigin.x)*s + o.x, (r.bottom - snapOrigin.y)*s + o.y);
+}
+
+// make a new copy of the content if we don't have one or the current one no longer covers enough of the
+//  screen (or is stretched too much); call after changing position or zoom during a gesture, never while drawing
+void ScribbleView::updateSnapshot()
+{
+  if(!useSnapshot())
+    return;
+  if(snapshotValid) {
+    const Rect shown = snapshotDest().rectIntersect(screenRect);
+    if(mScale < 1.5*snapScale && shown.isValid()
+        && shown.width()*shown.height() > 0.75*screenRect.width()*screenRect.height())
+      return;
+  }
+  if(!snapshot)
+    snapshot.reset(new ViewSnapshot);
+  snapshotValid = snapshot->render(screenTf, screenRect,
+      [this](Painter* painter) { drawContent(painter, Rect(screenRect).pad(2*unitsPerPx)); });
+  snapScale = mScale;
+  snapOrigin = Point(xorigin + panxoffset, yorigin + panyoffset);
+}
+
+// draw the copy of the content, then draw any part of the screen it doesn't cover from the strokes
+void ScribbleView::drawSnapshot(Painter* painter)
+{
+  const Rect dest = snapshotDest();
+  snapshot->draw(painter, dest);
+  // part of screen covered by the copy, shrunk to whole window pixels
+  Rect inner = Rect(dest).rectIntersect(screenRect);
+  if(inner.isValid()) {
+    const Rect px = screenTf.mapRect(inner);
+    inner = screenTf.inverse().mapRect(Rect::ltrb(std::ceil(px.left - 0.01), std::ceil(px.top - 0.01),
+        std::floor(px.right + 0.01), std::floor(px.bottom + 0.01)));
+  }
+  const Rect& s = screenRect;
+  std::vector<Rect> strips;
+  if(!inner.isValid())
+    strips = {s};
+  else
+    strips = {Rect::ltrb(s.left, s.top, s.right, inner.top), Rect::ltrb(s.left, inner.bottom, s.right, s.bottom),
+        Rect::ltrb(s.left, inner.top, inner.left, inner.bottom),
+        Rect::ltrb(inner.right, inner.top, s.right, inner.bottom)};
+  for(const Rect& strip : strips) {
+    if(strip.width() <= 0 || strip.height() <= 0)
+      continue;
+    painter->save();
+    painter->clipRect(strip);
+    drawContent(painter, Rect(strip).pad(2*unitsPerPx));
+    painter->restore();
+  }
+}
+
+// panning or zooming with fingers or mouse is done; redraw from strokes (unless kinetic scrolling follows)
+void ScribbleView::endGesture()
+{
+  inGesture = false;
+  if(snapshotValid || m_drewSnapshot) {  // screen may still show the copy even if content has since changed
+    repaintAll(false);
+    reqRepaint();
+  }
 }
 
 void ScribbleView::scrollFrac(Dim dx, Dim dy)
 {
-  scrollBy(int(dx*(maxOriginX - minOriginX) + 0.5), int(dy*(maxOriginY - minOriginY) + 0.5));
+  scrollBy(dx*(maxOriginX - minOriginX), dy*(maxOriginY - minOriginY));
 }
 
 Point ScribbleView::getScrollFrac()
@@ -283,7 +367,7 @@ Point ScribbleView::getScrollFrac()
   return Point(scrollx, scrolly);
 }
 
-void ScribbleView::scrollBy(int dx, int dy)
+void ScribbleView::scrollBy(Dim dx, Dim dy)
 {
   if(!panning) {
     doPan(dx, dy);
@@ -327,6 +411,7 @@ void ScribbleView::panZoomStart(const InputEvent& event)
   currPanLength = 0;
   prevPointerDist = 0;
   maxPointerDist = 0;
+  inGesture = true;
   panZoomMove(event, 0, event.points.size());
 }
 
@@ -397,10 +482,13 @@ void ScribbleView::panZoomMove(const InputEvent& event, int prevpoints, int next
     }
     prevPointerCOM = com;
   }
+  if(mZoom != initPanZoom || currPanLength > 0)
+    updateSnapshot();
 }
 
 void ScribbleView::panZoomFinish(const InputEvent& event)
 {
+  endGesture();
   // any zooming prevents clicking or kinetic scroll
   if(mZoom != initPanZoom) {
     roundZoom(prevPointerCOM.x, prevPointerCOM.y);
@@ -451,6 +539,7 @@ void ScribbleView::panZoomFinish(const InputEvent& event)
 
 void ScribbleView::panZoomCancel()
 {
+  endGesture();
   if(mZoom != initPanZoom)
     setZoom(initPanZoom);
   setCornerPos(initPanOrigin);
@@ -482,6 +571,8 @@ void ScribbleView::cancelScrolling()
 {
   prevFlingV = flingV;
   flingV = Point(0, 0);
+  if(!inGesture)
+    endGesture();
 }
 
 // drawing stuff
@@ -566,6 +657,18 @@ void ScribbleView::updateImage(Rect dirty)
 // 1. First try switching drawImage to repaint entire screen in paintEvent
 // 2. Then try not using dirty rect in updateImage
 
+// draw the content of the view (paper and strokes) for the part of the screen r
+void ScribbleView::drawContent(Painter* painter, const Rect& r)
+{
+  painter->save();
+  painter->translate(xorigin + panxoffset, yorigin + panyoffset);
+  painter->scale(mScale, mScale);
+  if(cfg->Bool("invertColors"))
+    painter->setColorXorMask(color_t(cfg->Int("colorXorMask")));
+  drawImage(painter, screenToDim(r));
+  painter->restore();
+}
+
 void ScribbleView::doPaintEvent(Painter* painter, const Rect& dirty)
 {
 #ifdef QT_CORE_LIB
@@ -594,13 +697,14 @@ void ScribbleView::doPaintEvent(Painter* painter, const Rect& dirty)
   dirtyRectDim = Rect();
   dirtyRectScreen = dirty.isValid() ? Rect(dirty).rectIntersect(screenRect) : screenRect;
   //painter->clipRect(screenRect);  -- this is done by ScribbleWidget
-  painter->save();
-  painter->translate(xorigin + panxoffset, yorigin + panyoffset);
-  painter->scale(mScale, mScale);
-  if(cfg->Bool("invertColors"))
-    painter->setColorXorMask(color_t(cfg->Int("colorXorMask")));
-  drawImage(painter, screenToDim(dirtyRectScreen));
-  painter->restore();
+  screenTf = painter->getTransform();
+  if(!inGesture && flingV.x == 0 && flingV.y == 0)
+    invalidateSnapshot();
+  m_drewSnapshot = snapshotValid;
+  if(snapshotValid)
+    drawSnapshot(painter);
+  else
+    drawContent(painter, dirtyRectScreen);
 
   if(cfg->Bool("invertColors"))
     painter->setColorXorMask(color_t(cfg->Int("colorXorMask")));

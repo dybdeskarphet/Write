@@ -2488,6 +2488,8 @@ void ScribbleArea::reqRepaint()
 void ScribbleArea::dirtyPage(int pagenum, Rect dirty)
 {
   //Rect dirty = page(pagenum)->getDirty();
+  if(dirty.isValid())
+    invalidateSnapshot();  // content changed (e.g., by another user while we're panning)
   dirty = (pagenum == currPageNum) ? pageDimToDim(dirty) : dirty.translate(getPageOrigin(pagenum));
   // pad by 2 units in Dim space since stroke bbox does not include widening of selected stroke
   // TODO: it would be better to do this in StrokeGroup if STROKEDRAW_SEL; also why 2 instead of 1???

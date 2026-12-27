@@ -65,6 +65,7 @@ SOURCES = \
   scribblemode.cpp \
   scribbleinput.cpp \
   scribbleview.cpp \
+  viewsnapshot.cpp \
   bookmarkview.cpp \
   clippingview.cpp \
   scribblearea.cpp \

@@ -9,17 +9,18 @@
 
 struct InputPoint;
 class ScribbleWidget;
+class ViewSnapshot;
 
 class ScribbleView
 {
 friend class ScribbleInput;
 public:
   ScribbleView();
-  virtual ~ScribbleView() {}
+  virtual ~ScribbleView();
 
   virtual void loadConfig(ScribbleConfig* _cfg);
   //Dim getPreScale() const { return preScale; }
-  void scrollBy(int dx, int dy);
+  void scrollBy(Dim dx, Dim dy);
   void scrollFrac(Dim dx, Dim dy);
   Point getScrollFrac();
 
@@ -55,8 +56,15 @@ public:
 
   static Dim unitsPerPx;
 
+  // true if the last frame was drawn from a copy of the content instead of from the strokes
+  bool drewSnapshot() const { return m_drewSnapshot; }
+
 protected:
   friend class ScribbleWidget;
+
+  // while panning or zooming, draw a copy of the content made earlier (GL renderer only)
+  virtual bool useSnapshot() const { return false; }
+  void invalidateSnapshot() { snapshotValid = false; }
 
   virtual void drawImage(Painter* imgpaint, const Rect& dirty) {}
   virtual void drawScreen(Painter* painter, const Rect& dirty) {}
@@ -139,4 +147,19 @@ protected:
   Dim timerPeriod = 50;  // in ms
 
   static const int IMAGEBUFFER_BORDER;
+
+private:
+  void drawContent(Painter* painter, const Rect& r);
+  void updateSnapshot();
+  void drawSnapshot(Painter* painter);
+  void endGesture();
+  Rect snapshotDest() const;
+
+  std::unique_ptr<ViewSnapshot> snapshot;
+  bool snapshotValid = false;
+  bool inGesture = false;
+  bool m_drewSnapshot = false;
+  Transform2D screenTf;  // screen coords to window pixels
+  Dim snapScale = 1;
+  Point snapOrigin;
 };
