@@ -132,7 +132,12 @@ void StrokeTransformItem::redo()
 
 PageChangedItem::PageChangedItem(Page* p_) : p(p_), props(p_->getProperties()) {}
 
-void PageChangedItem::discard(bool undone) {}
+// see StrokeUndoItem::discard()
+void PageChangedItem::discard(bool undone)
+{
+  if(undone && p->dirtyCount < 0)
+    p->dirtyCount = SAVED_STATE_DISCARDED;
+}
 
 void PageChangedItem::commit()
 {

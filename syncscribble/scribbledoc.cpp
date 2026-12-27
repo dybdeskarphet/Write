@@ -838,6 +838,9 @@ void ScribbleDoc::doCommand(int itemid)
     if(!sel) {
       for(Page* p : document->pages) {
         if(p->isSelected) {
+          // pages are loaded lazily; don't cut what we failed to copy
+          if(!p->ensureLoaded(false))
+            return;
           SvgNode* p2 = p->svgDoc->clone();
           // make sure "write-page" class is set even for foreign docs - used to distinguish pages when pasting
           if(!p2->hasClass("write-page"))

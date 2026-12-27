@@ -70,8 +70,11 @@ int Document::insertPage(Page* p, int where)
     // if e.g. we insert a new page after page 1 when other pages haven't been loaded, when document is saved,
     //  new page 2 will overwrite old page 2 before it is loaded and saved and all subsequent pages will be
     //  copies of new page 2.
-    if(!blockInfo.empty() || ensurePagesLoaded())
-      pages.insert(pages.begin() + where, p);
+    // a page which fails to load is still inserted around (else undo would remove some other page); see
+    //  Page::loadSVGFile() for protection of its file
+    if(blockInfo.empty())
+      ensurePagesLoaded();
+    pages.insert(pages.begin() + where, p);
   }
   else {
     pages.push_back(p);
@@ -132,7 +135,7 @@ bool Document::save(IOStream* outstrm, const char* thumb, saveflags_t flags)
 {
   outstrm = outstrm ? outstrm : blockStream.get();
   FSPath fileinfo(outstrm->name()[0] ? outstrm->name() : "untitled.svgz");
-  if(fileinfo.extension() == "svgz")
+  if(fileinfo.extension() == "svgz" || fileinfo.extension() == "gz")
     return saveBgz(outstrm, thumb, flags);
 
   SafeWrite safe;

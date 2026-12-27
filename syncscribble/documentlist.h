@@ -20,6 +20,7 @@ public:
 
 class DocumentList : public Window
 {
+  friend class ScribbleTest;
 public:
   DocumentList(const char* root, const char* temp);
   //~DocumentList() { MainWindow::removeDir(trashPath, true); }
@@ -52,6 +53,7 @@ protected:
   void undoDelete();
   void hideUndo();
   void refresh();
+  bool isDocumentFolder() const;
 
 private:
   //SvgGui* svgGui;

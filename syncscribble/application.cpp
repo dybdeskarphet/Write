@@ -310,6 +310,7 @@ bool appInit(int argc, char* argv[])
   Application::setupUIScale(dpi >= 10 && dpi <= 1200 ? dpi : 0);
 
   scribbleApp->init();  // this previously could enter event loop, but not anymore
+  scribbleApp->showStartupWarnings();
   return true;
 }
 

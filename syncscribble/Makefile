@@ -339,6 +339,8 @@ else
 # Linux
 
 SOURCES += ../nanovgXC/glad/glad.c
+# save on SIGTERM etc. and X errors
+SOURCES += linuxsafety.cpp
 # HTTP(S) client: libcurl (loaded at runtime, so not a hard dependency); http_unet.cpp (plain HTTP) is fallback
 SOURCES += ../ugui/platforms/http_curl.cpp
 DEFS += HTTP_CURL_DLOPEN PLATFORM_HTTP_BACKEND

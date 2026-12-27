@@ -429,8 +429,15 @@ std::vector<Element*> Element::getEraseSubPaths()
     }
 
     for(Element* s : children()) {
-      for(Element* t : s->getEraseSubPaths())
-        c->addChild(t);
+      // keep what the eraser can't split (image, shape); a fully erased stroke is left w/ an empty path
+      const bool unsplit = !s->isMultiStroke() && s->penPoints.empty()
+          && !(s->isPathElement() && static_cast<SvgPath*>(s->node)->path()->empty());
+      if(unsplit)
+        c->addChild(s->cloneNode());
+      else {
+        for(Element* t : s->getEraseSubPaths())
+          c->addChild(t);
+      }
     }
     if(c->containerNode()->children().empty()) {
       c->deleteNode();

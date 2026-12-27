@@ -1,8 +1,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <algorithm>
+#include <memory>
+#include <sstream>
 #include "scribbleconfig.h"
 #include "document.h"
+#include "safewrite.h"
 #include "usvg/svgparser.h"  // parseColor
 
 
@@ -306,8 +309,10 @@ bool ScribbleConfig::loadConfigFile(const char* cfgfile)
   pugi::xml_document doc;
   if(doc.load_file(PLATFORM_STR(cfgfile)))
     return loadConfig(doc.child("map"));
-  else
-    return false;
+  // caller will use defaults and likely save over the file, so keep a copy if there's something in it
+  if(getFileSize(FSPath(cfgfile)) > 0)
+    copyFile(FSPath(cfgfile), FSPath(std::string(cfgfile) + ".bad"));
+  return false;
 }
 
 bool ScribbleConfig::loadConfig(const pugi::xml_node& cfgroot)
@@ -431,11 +436,23 @@ void ScribbleConfig::saveConfig(pugi::xml_node cfgroot, bool skipdefaults)
     delete df;
 }
 
+// unlike pugi::xml_document::save_file(), a failed or interrupted write leaves the existing file alone
+static bool writeXmlFile(const pugi::xml_document& doc, const char* filename)
+{
+  std::ostringstream ss;
+  doc.save(ss, "  ");
+  const std::string data = ss.str();
+  std::unique_ptr<FileStream> strm(openForSave(filename));
+  SafeWrite safe;
+  return strm->is_open() && safe.begin(strm.get())
+      && strm->write(data.data(), data.size()) == data.size() && safe.commit();
+}
+
 bool ScribbleConfig::saveConfigFile(const char* cfgfile, bool skipdefaults)
 {
   pugi::xml_document doc;
   saveConfig(doc.append_child("map"), skipdefaults);
-  return doc.save_file(PLATFORM_STR(cfgfile), "  ");
+  return writeXmlFile(doc, cfgfile);
 }
 
 // secrets, file paths, and state specific to this device
@@ -456,7 +473,20 @@ bool ScribbleConfig::exportFile(const char* path)
   pugi::xml_node root = doc.append_child("map");
   saveConfig(root);  // include defaults so that import reproduces all settings
   removeLocalSettings(root);
-  return doc.save_file(PLATFORM_STR(path), "  ");
+  // don't carry this platform's defaults to another platform
+  static const char* platform[] = {"inputSmoothing", "panFromEdge", "autoHideBookmarks", "drawCursor",
+      "docListSiloed", "preloadClipboard", "systemColors", "followSystemTheme", "updateCheck", "palmThreshold",
+      "toolBars2", "syncServer"};
+  ScribbleConfig df;
+  pugi::xml_document dfdoc;
+  df.saveConfig(dfdoc.append_child("map"));
+  for(const char* name : platform) {
+    pugi::xml_node node = root.find_child_by_attribute("name", name);
+    pugi::xml_node dfnode = dfdoc.child("map").find_child_by_attribute("name", name);
+    if(node && strcmp(node.attribute("value").value(), dfnode.attribute("value").value()) == 0)
+      root.remove_child(node);
+  }
+  return writeXmlFile(doc, path);
 }
 
 bool ScribbleConfig::importFile(const char* path)

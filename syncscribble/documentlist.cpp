@@ -721,10 +721,31 @@ bool DocumentList::isMultiFileDoc(const FSPath& fileinfo) const
 
 void DocumentList::undoDelete()
 {
-  // move everything in trash folder to undoDeleteDir
+  // move everything in trash folder to undoDeleteDir, w/o overwriting anything created since the delete
   auto contents = lsDirectory(trashPath);
+  bool conflict = false;
   for(const std::string& file : contents)
-    moveFile(trashPath.child(file), undoDeleteDir.child(file));
+    conflict = conflict || undoDeleteDir.child(file).exists();
+  if(conflict && contents.size() > 1) {
+    // multi-file document: pages can't be renamed
+    msgBar->setText(_("Can't undo delete: a document with the same name exists"));
+    msgBar->setVisible();
+  }
+  else {
+    for(const std::string& file : contents) {
+      std::string name = file;
+      if(conflict) {
+        bool isdir = !file.empty() && file.back() == '/';
+        std::string stem = isdir ? file.substr(0, file.size() - 1) : file;
+        size_t dot = isdir ? std::string::npos : stem.find_last_of('.');
+        std::string ext = dot == std::string::npos ? std::string() : stem.substr(dot);
+        stem.resize(stem.size() - ext.size());
+        for(int ii = 2; undoDeleteDir.child(name).exists(); ++ii)
+          name = fstring("%s (%d)%s", stem.c_str(), ii, ext.c_str()) + (isdir ? "/" : "");
+      }
+      moveFile(trashPath.child(file), undoDeleteDir.child(name));
+    }
+  }
   undoDeleteDir.clear();
   hideUndo();
   refresh();

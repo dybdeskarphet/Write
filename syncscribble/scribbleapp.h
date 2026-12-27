@@ -70,6 +70,7 @@ public:
   bool saveDocument();
   bool doSave(ScribbleDoc* doc);
   bool doSaveAs();
+  void unbindDocFile();  // later saves will ask for a file name
   bool openHelp();
   void sendPageImage();
   void sendPDF();
@@ -123,6 +124,7 @@ public:
 
   ScribbleApp(int argc, char* argv[]);
   void init();
+  void showStartupWarnings();  // call after init(), since loading a document clears notifications
   ~ScribbleApp();
 
   // public so that RulingDialog can access
@@ -155,11 +157,12 @@ public:
   std::string argDoc;
   std::string outDoc;
   std::string automationPath;
+  std::string badConfigMsg;  // set if config file exists but couldn't be loaded
   bool isWindowActive = true;
   bool hasI18n = false;
   static Uint32 scribbleSDLEvent;
   enum scribbleSDLEventCode {INSERT_IMAGE=1, UPDATE_CHECK,
-      STORAGE_PERMISSION, DISMISS_DIALOG, SIMULATE_PEN_BTN, IAP_COMPLETE, APP_SUSPEND};
+      STORAGE_PERMISSION, DISMISS_DIALOG, SIMULATE_PEN_BTN, IAP_COMPLETE, APP_SUSPEND, QUIT_SIGNAL};
 
 #if !PLATFORM_MOBILE
   std::unique_ptr<PlatformCursor> penCursor;
@@ -197,11 +200,18 @@ public:
   static Dialog* currDialog;
 
   enum MessageType {Info, Question, Warning, Error};
-  static std::string messageBox(
-      MessageType type, std::string title, std::string message, std::vector<std::string> buttons = {"OK"});
+  // escIdx: button chosen by Esc/Back (last one if < 0)
+  static std::string messageBox(MessageType type, std::string title, std::string message,
+      std::vector<std::string> buttons = {"OK"}, int escIdx = -1);
   static Dim getPreScale();
   static void getScreenPageDims(int* w, int* h);
   static bool openURL(const char* url);
+  // for using a name received from elsewhere as a file name in the current folder
+  static std::string safeFileName(std::string name);
+  // page size and margin suited to the screen; used until user chooses something else
+  static void setDefaultPageSize(ScribbleConfig* config);
+  static Color newDocRuleColor(int ruleidx);
+  bool loadSettings(const std::string& filename);
   const std::string& userAgent() const { return httpUserAgent; }
   // shared HTTP(S) client (platform backend if available, otherwise plain HTTP)
   HttpClient* httpClient();

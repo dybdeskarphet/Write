@@ -523,6 +523,10 @@ bool Page::loadSVGFile(const char* filename, bool delayload)
   // for a damaged (e.g. truncated) file, show what we could load, but flag page so it isn't saved over
   const bool loaded = doc && loadSVG(doc);
   loadStatus = loaded && !parser.hasErrors() ? LOAD_OK : LOAD_SVG_ERROR;
+  // deleting or inserting pages renumbers page files, which can overwrite this one, so keep a copy
+  const std::string backup = fileName + ".bad";
+  if(loadStatus != LOAD_OK && FSPath(fileName).exists() && !FSPath(backup).exists())
+    copyFile(FSPath(fileName), FSPath(backup));
   return loadStatus == LOAD_OK;
 }
 

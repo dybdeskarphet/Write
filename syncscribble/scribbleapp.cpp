@@ -33,6 +33,9 @@
 #elif PLATFORM_OSX
 #include "macos/macoshelper.h"
 #elif PLATFORM_LINUX
+#include <sys/wait.h>
+#include <unistd.h>
+#include "linuxsafety.h"
 static void clipboardFromBuffer(const unsigned char* buff, size_t len, const char* mimeType);
 #endif
 
@@ -138,6 +141,13 @@ ScribbleApp::ScribbleApp(int argc, char* argv[])
   cfg = new ScribbleConfig;
   if(testMode) {}  // use default config
   else if(!cfg->loadConfigFile(cfgFile.c_str())) {
+    // an empty file isn't damaged - it can be used to request portable mode
+    if(getFileSize(FSPath(cfgFile)) > 0) {
+      // short message so that close button stays visible in a narrow window
+      badConfigMsg = fstring(_("Preferences unreadable, using defaults. Copy: %s.bad"),
+          FSPath(cfgFile).fileName().c_str());
+      PLATFORM_LOG("Error reading %s; copy saved to %s.bad\n", cfgFile.c_str(), cfgFile.c_str());
+    }
 #if PLATFORM_DESKTOP
     if(!createPath(FSPath(cfgFile).parent().c_str()))
       cfgFile = FSPath(basepath, "write.xml").c_str();
@@ -189,6 +199,11 @@ ScribbleApp::ScribbleApp(int argc, char* argv[])
 void ScribbleApp::init()
 {
   scribbleSDLEvent = SDL_RegisterEvents(1);
+#if PLATFORM_LINUX
+  installLinuxSafety(
+      [](){ SvgGui::pushUserEvent(scribbleSDLEvent, QUIT_SIGNAL, NULL); },
+      [](){ if(app) app->appSuspending(); });
+#endif
   // Default pens
   auto dflttip = ScribblePen::TIP_FLAT | ScribblePen::WIDTH_PR;
   switch(std::max(0, 8 - int(cfg->pens.size()))) {
@@ -427,10 +442,10 @@ ScribbleApp::~ScribbleApp()
 #endif
 }
 
-// for now, first button will be default (triggered by Enter key) and last button cancel (triggered by Esc)
-// - if we need more flexibility, could use prefix chars, e.g. buttons = "Save|*Save All|~Cancel"
+// first button will be default (triggered by Enter key) and button escIdx (by default, the last one) cancel
+//  (triggered by Esc) - this must never be one which discards data
 std::string ScribbleApp::messageBox(MessageType type,
-    std::string title, std::string message, std::vector<std::string> buttons)
+    std::string title, std::string message, std::vector<std::string> buttons, int escIdx)
 {
   // copied from usvg/test/mainwindow.cpp ... can we deduplicate?
   Dialog* dialog = createDialog(title.c_str());
@@ -441,7 +456,7 @@ std::string ScribbleApp::messageBox(MessageType type,
     Button* btn = dialog->addButton(buttons[ii].c_str(), [dialog, ii](){ dialog->finish(int(ii)); });
     if(ii == 0)
       dialog->acceptBtn = btn;
-    if(ii + 1 == buttons.size())
+    if(int(ii) == (escIdx < 0 ? int(buttons.size()) - 1 : escIdx))
       dialog->cancelBtn = btn;
   }
 
@@ -465,6 +480,15 @@ std::string ScribbleApp::messageBox(MessageType type,
 }
 
 /// config ///
+
+void ScribbleApp::showStartupWarnings()
+{
+  if(!badConfigMsg.empty()) {
+    showNotify(badConfigMsg, 2);
+    gui->removeTimer(notifyTimer);  // don't dismiss automatically
+    notifyTimer = NULL;
+  }
+}
 
 // also called when the system dark mode or colors may have changed (Android)
 void ScribbleApp::applyTheme()
@@ -787,6 +811,10 @@ bool ScribbleApp::sdlEventHandler(SDL_Event* event)
         else
           scribbleMode->scribbleDone();  // revert to previous mode
         win->updateMode();
+      }
+      else if(event->user.code == QUIT_SIGNAL) {
+        appSuspending();  // save w/o prompting
+        finish();
       }
       else if(event->user.code == IAP_COMPLETE) {
         delete ScribbleArea::watermark;
@@ -1746,7 +1774,8 @@ bool ScribbleApp::doOpenDocument(std::string filename)
 #endif
   messageBox(Warning, _("Read-only file"),
       _("The document cannot be saved to its current location, please choose a new location."));
-  return doSaveAs();
+  doSaveAs();  // document is open even if user doesn't save a copy now
+  return true;
 }
 
 bool ScribbleApp::doOpenDocument(IOStream* filestrm)
@@ -1810,7 +1839,7 @@ bool ScribbleApp::doOpenDocument(IOStream* filestrm)
       // we used to automatically save a copy, but on iOS, we cannot create new document outside app
       //  folder w/o user interaction; prompting makes things clearer for user anyway
       auto choice = messageBox(Warning, _("Damaged document"), _("Errors occurred while opening the document.  "
-          "To avoid possible data loss, a copy should be saved."), {_("Save a copy"), _("Open anyway")});
+          "To avoid possible data loss, a copy should be saved."), {_("Save a copy"), _("Open anyway")}, 0);
       if(choice == _("Save a copy"))
         saveAsOrUnbind();
     }
@@ -1853,8 +1882,12 @@ bool ScribbleApp::openExternalDoc()
 //  be saved over w/o the user choosing to (e.g. on app suspend); unsaved changes then go to a new file
 void ScribbleApp::saveAsOrUnbind()
 {
-  if(doSaveAs())
-    return;
+  if(!doSaveAs())
+    unbindDocFile();
+}
+
+void ScribbleApp::unbindDocFile()
+{
   IOStream* strm = activeDoc()->document->blockStream.get();
   if(strm && strm->type() == IOStream::FILESTREAM) {
     static_cast<FileStream*>(strm)->filename.clear();
@@ -1967,7 +2000,7 @@ bool ScribbleApp::checkExtModified(ScribbleDoc* doc)
   // the bad case: conflict between local and disk versions
   auto choice = messageBox(Warning, _("Save conflict"),
       fstring(_("%s has been modified outside Write.\nWhat would you like to do?"), docDisplayName(filename).c_str()),
-      {_("Keep Both"), _("Discard Other"), _("Discard Current")});
+      {_("Keep Both"), _("Discard Other"), _("Discard Current")}, 0);
   if(choice == _("Discard Other") && doc->saveDocument(filename.c_str())) {}
   else if(choice == _("Discard Current") && doc->openDocument(filename.c_str()) == Document::LOAD_OK) {}
   else
@@ -2028,7 +2061,6 @@ bool ScribbleApp::doSaveAs()
 #else
 bool ScribbleApp::doSaveAs()
 {
-  activeDoc()->checkAndClearErrors(true);  // clear errors so document can be saved
   // standard UX is to always create document file before editing, but on desktop document list can be
   //  cancelled to allow editing new unnamed file; for now, we use document list to get name to save new file;
   //  previously native OS file save dialog was used to get name
@@ -2039,8 +2071,12 @@ bool ScribbleApp::doSaveAs()
     writePDF(filename);
     return false;  // exporting PDF doesn't count as saving!
   }
+  // clear errors only now that we have a new file: a damaged original must not be saved over later
+  const bool damaged = activeDoc()->checkAndClearErrors(true);
   auto flags = FSPath(filename).extension() == "html" ? Document::SAVE_MULTIFILE : 0;
   if(!activeDoc()->saveDocument(filename.c_str(), Document::SAVE_FORCE | flags)) {
+    if(damaged)
+      unbindDocFile();
     messageBox(Error, _("Save As"), _("Error saving document. Please try a different folder."));
     return false;
   }
