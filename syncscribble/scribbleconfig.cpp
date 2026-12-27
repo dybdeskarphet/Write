@@ -319,12 +319,16 @@ bool ScribbleConfig::loadConfig(const pugi::xml_node& cfgroot)
 {
   for(pugi::xml_node pref = cfgroot.first_child(); pref; pref = pref.next_sibling()) {
     if(strcmp(pref.name(), "pen") == 0) {
-      pens.push_back(ScribblePen(pref.attribute("color").as_uint(), pref.attribute("width").as_float(),
+      // color is a number as written by us, but can also be #RRGGBB
+      const char* colorstr = pref.attribute("color").value();
+      pens.push_back(ScribblePen(colorstr[0] == '#' ? parseColor(colorstr)
+          : Color(pref.attribute("color").as_uint()), pref.attribute("width").as_float(),
           pref.attribute("flags").as_uint(), pref.attribute("wRatio").as_float(1.0),
           pref.attribute("pressure").as_float(), pref.attribute("speed").as_float(),
           pref.attribute("direction").as_float(), pref.attribute("dash").as_float(),
           pref.attribute("gap").as_float()));
-      if(std::isnan(pref.attribute("wRatio").as_float(NAN))) {  // legacy pen
+      // legacy pen, or one written by hand w/o flags: pick a tip
+      if(std::isnan(pref.attribute("wRatio").as_float(NAN)) || !pref.attribute("flags")) {
         auto& pen = pens.back();
         if(pen.prParam > 0)
           pen.setFlag(ScribblePen::WIDTH_PR, 1);
@@ -368,7 +372,12 @@ bool ScribbleConfig::setConfigValue(const char* name, const char* val)
   const char* key = NULL;
   if((key = isInt(name))) {
     // if atoi can't parse string, it returns 0, so "false" gets handled correctly
-    if(val[0] == 't' || val[0] == 'T')
+    if(val[0] == '#') {  // colors can be written as #RRGGBB or #AARRGGBB
+      const Color color = parseColor(val);
+      if(color.isValid())
+        cfg[key] = int(color.argb());
+    }
+    else if(val[0] == 't' || val[0] == 'T')
       cfg[key] = 1;
     else
       cfg[key] = strtol(val, NULL, 0);
