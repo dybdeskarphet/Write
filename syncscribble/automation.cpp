@@ -17,7 +17,9 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <unistd.h>
+#include <string>
 #endif
 
 // detached automation threads (FIFO/TCP readers, wake timer) wake the event loop (incl. via queueCommand()) only
@@ -26,7 +28,34 @@
 static std::mutex threadsMutex;
 static bool threadsStopped = false;
 
+// false if the reader thread should stop
+static bool queueLine(UiDriver* d, const char* line)
+{
+  std::lock_guard<std::mutex> lock(threadsMutex);
+  if(threadsStopped) { return false; }
+  d->queueCommand(line);  // wakes event loop
+  return true;
+}
+
 #if !PLATFORM_WIN
+// queue each line read from fd until EOF; stdio is avoided since exit() waits for the lock of every FILE
+//  stream, which a reader thread blocked in fgets() holds, so the app would hang
+static bool readCommands(UiDriver* d, int fd)
+{
+  std::string line;
+  char buf[4096];
+  ssize_t n;
+  while((n = read(fd, buf, sizeof(buf))) > 0) {
+    for(ssize_t ii = 0; ii < n; ++ii) {
+      line += buf[ii];
+      if(buf[ii] != '\n') { continue; }
+      if(!queueLine(d, line.c_str())) { return false; }
+      line.clear();
+    }
+  }
+  return line.empty() || queueLine(d, line.c_str());
+}
+
 // `tcp:<port>`: listen on 127.0.0.1:<port>, one client at a time, replies sent back on the connection; for iOS
 //  dev builds (see application.cpp), reached from the dev machine over USB w/ `iproxy <port> <port>`
 static bool startTcpReader(UiDriver* d, int port)
@@ -63,14 +92,7 @@ static bool startTcpReader(UiDriver* d, int port)
       setsockopt(cfd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof(one));
 #endif
       { std::lock_guard<std::mutex> lock(replyMutex); replyFd = cfd; }
-      FILE* in = fdopen(dup(cfd), "r");
-      char buf[4096];
-      while(in && fgets(buf, sizeof(buf), in)) {
-        std::lock_guard<std::mutex> lock(threadsMutex);
-        if(threadsStopped) { return; }
-        d->queueCommand(buf);  // wakes event loop
-      }
-      if(in) { fclose(in); }
+      if(!readCommands(d, cfd)) { return; }
       { std::lock_guard<std::mutex> lock(replyMutex); replyFd = -1; }
       close(cfd);
     }
@@ -116,16 +138,23 @@ static bool startAutomation(const std::string& path)
   // reader thread blocks in open/read, so it is detached (process exit ends it)
   else std::thread([d, path](){
     for(;;) {
-      FILE* in = path == "-" ? stdin : fopen(path.c_str(), "r");  // blocks until a writer opens FIFO
+#if PLATFORM_WIN
+      FILE* in = path == "-" ? stdin : fopen(path.c_str(), "r");
       if(!in) return;
       char buf[4096];
       while(fgets(buf, sizeof(buf), in)) {
-        std::lock_guard<std::mutex> lock(threadsMutex);
-        if(threadsStopped) { return; }
-        d->queueCommand(buf);  // wakes event loop
+        if(!queueLine(d, buf)) { return; }
       }
       if(in == stdin) return;
       fclose(in);
+#else
+      int fd = path == "-" ? STDIN_FILENO : open(path.c_str(), O_RDONLY);  // blocks until a writer opens FIFO
+      if(fd < 0) return;
+      const bool more = readCommands(d, fd);
+      if(fd == STDIN_FILENO) return;
+      close(fd);
+      if(!more) return;
+#endif
     }
   }).detach();
   // event loop may not wake w/o input events (on real platforms), so wake periodically for wait/sleep commands
