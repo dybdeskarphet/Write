@@ -172,6 +172,20 @@ input event. Open items below were measured but not changed.
 - [x] 84. Sync tests 9 and 17 (`WriteTest --sync local`) fail, as they did before this round of fixes
       - test bugs, not app bugs: random bookmark ids are now ignored in sync runs; `test17_ref.html` was stale
 
+## Settings files (2026-12-27)
+
+- [x] 85. Colors come from your settings files, not the code: no built-in color schemes; the old ones are
+      importable files in `scribbleres/settings/`
+      - files may list only a few settings, with colors as `#RRGGBB` or `#AARRGGBB`
+      - `write.xml` files written by earlier builds still list the old schemes; delete the `<scheme>` lines to
+        drop them
+- [x] 86. Saved Settings (menu): imported files are kept under a name you choose, applied with one tap and
+      deletable
+      - applying light paper to a dark document keeps its ink colors, so light ink becomes hard to see
+- [x] 87. Toolbar hid most buttons (broken by the first layout fix in the `ugui` fork)
+
+Still to check on the tablet: importing, applying and deleting saved settings.
+
 ## Later
 
 - More paper styles
