@@ -86,6 +86,7 @@ public:
 
 // next is the stroke immediately preceding this one in the stroke list (i.e. in the z-order)
 class StrokeAddedItem : public StrokeUndoItem {
+  friend class ScribbleSync;  // must update next if another user deletes that stroke
 protected:
   Element* next;
 public:
@@ -95,6 +96,7 @@ public:
 };
 
 class StrokeDeletedItem : public StrokeUndoItem {
+  friend class ScribbleSync;
 protected:
   Element* next;
 public:

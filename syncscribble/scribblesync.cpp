@@ -16,6 +16,19 @@ unsigned int ScribbleSync::sdlEventType = 0;
 
 ScribbleSync::ScribbleSync(ScribbleDoc* sd) : scribbleDoc(sd) {}
 
+// user name escaped for use as XML attribute value in outgoing messages
+std::string ScribbleSync::xmlUser() const
+{
+  std::string res;
+  for(char c : syncUser) {
+    if(c == '&') res += "&amp;";
+    else if(c == '<') res += "&lt;";
+    else if(c == '\'') res += "&apos;";
+    else res += c;
+  }
+  return res;
+}
+
 ScribbleSync::~ScribbleSync()
 {
   disconnectSync();
@@ -297,12 +310,10 @@ void ScribbleSync::onConnected()
   //  to distinguish this connection attempt from previous ones when reconnecting or when connecting from
   //  a different device (which is why offset cannot be used as unique identifier)
   connectUUID = UndoHistory::newUuid();
+  // unsent data from previous connection is obsolete (and may be half a message); it's resent after connecting
+  pendingWrite.reset();
   std::string s = fstring("%s&uuid=%llu&offset=%d\n", startURL.c_str(), connectUUID, bytesRcvd);
   unet_send(socket, s.c_str(), s.size());
-  // Given that initial serialization could take some time, I think it makes more sense to do it when the
-  //  user first shares document, rather than create an unexpected "freeze" when the 2nd user connects
-  if(syncDoc)
-    startSession();
 }
 
 void ScribbleSync::onDisconnected()
@@ -358,7 +369,7 @@ void ScribbleSync::startSession()
   Document* doc = scribbleDoc->document;
   doc->ensurePagesLoaded();
   MemStream ss;
-  ss << "<undo uuid='1' user='" << syncUser << "'>";
+  ss << "<undo uuid='1' user='" << xmlUser() << "'>";
   for(unsigned int pp = 0; pp < doc->pages.size(); pp++) {
     // now serialize the page w/ all strokes
     PageAddedItem item(doc->pages[pp], pp, doc);
@@ -418,9 +429,20 @@ DisabledUndoItem ScribbleSync::disabledItem;
 
 // Disable items referring to deleted stroke or page by replacing with pointer to DisabledUndoItem
 // Note that we do not call discard() before deleting item
-void ScribbleSync::removeItems(Element* s, Page* p)
+// successor: stroke following s, which takes its place in items saying "before s"
+void ScribbleSync::removeItems(Element* s, Page* p, Element* successor)
 {
   for(auto ii = history->hist.begin(); ii != history->hist.end(); ii++) {
+    if(s && (*ii)->isA(UndoHistoryItem::STROKE_ADDED_ITEM)) {
+      StrokeAddedItem* added = static_cast<StrokeAddedItem*>(*ii);
+      if(added->next == s)
+        added->next = successor;
+    }
+    else if(s && (*ii)->isA(UndoHistoryItem::STROKE_DELETED_ITEM)) {
+      StrokeDeletedItem* deleted = static_cast<StrokeDeletedItem*>(*ii);
+      if(deleted->next == s)
+        deleted->next = successor;
+    }
     if((*ii)->isA(UndoHistoryItem::STROKE_ITEM)) {
       Element* t = static_cast<StrokeUndoItem*>(*ii)->getStroke();
       Page* q = static_cast<StrokeUndoItem*>(*ii)->getPage();  //doc->pageForElement(t);
@@ -473,24 +495,37 @@ void ScribbleSync::processRecvBuff()
     char* pbegin = recvBuff.posdata();
     if(pbegin[0] == 0x1F && (uint8_t)pbegin[1] == 0x8B) {
       // read size from comment field
+      if(recvBuff.possize() < 32)
+        break;
       size_t gzlen = strtoul(recvBuff.posdata() + 10, NULL, 0);
-      if(recvBuff.possize() < 32 || recvBuff.possize() < gzlen)
+      if(gzlen < 32 || gzlen > (256 << 20)) {
+        SCRIBBLE_LOG("Invalid SWB data!");
+        recvBuff.seek(recvBuff.tell() + 2);
+        continue;
+      }
+      if(recvBuff.possize() < gzlen)
         break;  // wait for all gzip data
       MemStream outstrm(4*gzlen);
-      minigz_io_t zinstrm(recvBuff);
+      // only the compressed message, so gunzip doesn't read (and copy) everything that follows it
+      ConstMemStream gzstrm(pbegin, gzlen);
+      minigz_io_t zinstrm(gzstrm);
       minigz_io_t zoutstrm(outstrm);
       if(gunzip(zinstrm, zoutstrm) < 0)
         SCRIBBLE_LOG("Error decompressing SWB data!");  //break;  // TODO: force disconnect
-      processItems(outstrm.data(), outstrm.enddata());
+      else
+        processItems(outstrm.data(), outstrm.enddata());
+      recvBuff.seek(recvBuff.tell() + gzlen);
     }
     else {
       // "\x1F\x8B" should not exist in valid UTF-8 text, so safe to search for it ... but in any case,
       //  position will only be advanced to end of last <undo> block processed
       char* pend = strNstr(pbegin, "\x1F\x8B", recvBuff.possize());
       char* iend = processItems(pbegin, pend ? pend : recvBuff.enddata());
-      recvBuff.seek(iend - recvBuff.data());
+      // skip anything left in front of a gzip header, else we'd loop forever
+      recvBuff.seek((pend ? pend : iend) - recvBuff.data());
       if(!pend) break;
-      ASSERT(pend == iend && "Invalid SWB data");  // \x1F\x8B was found in unexpected location
+      if(pend != iend)
+        SCRIBBLE_LOG("Invalid SWB data!");
     }
   }
   // shift remaining contents of buffer to beginning
@@ -499,6 +534,14 @@ void ScribbleSync::processRecvBuff()
   // restore undo position
   while(history->pos < origpos) history->redo();
   while(history->pos > origpos) history->undo();
+  ensureOnePage();
+  if(uploadPending && syncState != SYNC_OFF) {
+    uploadPending = false;
+    // upload whole document and all of history, even if we tried before
+    rcvdPos = 0;
+    sentPos = 0;
+    startSession();
+  }
 
   if(blockingClearUndone && ScribbleApp::currDialog && rcvdPos == history->pos)
     ScribbleApp::currDialog->finish(Dialog::ACCEPTED);
@@ -528,18 +571,19 @@ char* ScribbleSync::processItems(char* pbegin, char* pend)
       while(--prevpos > 0 && !history->hist[prevpos]->isA(UndoHistoryItem::HEADER)) {}
       if(itemid == 1 && syncDoc)
         syncDoc = false;
-      else if(rcvdPos < history->hist.size() && static_cast<UndoGroupHeader*>(history->hist[rcvdPos])->uuid == itemid)
+      // messages from the server (connect, etc.) have no uuid, as do our items not yet sent
+      else if(itemid != 0 && rcvdPos < history->hist.size()
+          && static_cast<UndoGroupHeader*>(history->hist[rcvdPos])->uuid == itemid)
         rcvdPos = nextpos;
-      else if(prevpos >= 0 && static_cast<UndoGroupHeader*>(history->hist[prevpos])->uuid == itemid)
+      else if(itemid != 0 && prevpos >= 0 && static_cast<UndoGroupHeader*>(history->hist[prevpos])->uuid == itemid)
         rcvdPos = prevpos;
       else {
         int prevpages = scribbleDoc->document->pages.size();
         int docdirty = scribbleDoc->document->dirtyCount;
-        // undo (redo) items not yet recognized by server
-        if(isSyncActive()) {
-          while(history->pos < rcvdPos) history->redo();
-          while(history->pos > rcvdPos) history->undo();
-        }
+        // undo (redo) items not yet recognized by server, so that all clients apply items in the same order -
+        //  this includes items made while disconnected, when we're receiving history upon reconnection
+        while(history->pos < rcvdPos) history->redo();
+        while(history->pos > rcvdPos) history->undo();
         // handle multiple items, such as produced by a StrokesTransformItem
         pugi::xml_node itemnode = undonode.first_child();
         while(!itemnode.empty()) {
@@ -573,7 +617,8 @@ void ScribbleSync::processItem(pugi::xml_node& node)
   if(nodename == "accessdenied") {
     disconnectSync();
     //syncEnabled = false;
-    userMessage(_("Error connecting to whiteboard. Please try again."), 2);
+    userMessage(strstr(node.attribute("message").as_string(), "is full") ? _("Disconnected: whiteboard is full.")
+        : _("Error connecting to whiteboard. Please try again."), 2);
   }
   else if(nodename == "connect") {
     const char* clientname = node.attribute("name").as_string();
@@ -596,12 +641,14 @@ void ScribbleSync::processItem(pugi::xml_node& node)
     // for now, first client (creator of whiteboard) is always the master for view syncing
     if(masterClient.empty())
       masterClient = clientname;
-    // on initial connect, this prevents syncActive until there is a second user connected
-    // ... but right now we are not using this for connect, only reconnect
-    // on reconnect, this prevents syncActive until we receive our <connect> message, indicating the end
-    //  of history that we missed while disconnected
-    if(!isSyncActive() && clientList.size() > 1 &&
-        std::find(clientList.begin(), clientList.end(), syncUser) != clientList.end()) {
+    // our <connect> message indicates the end of history that we missed, so we can start sending (even if no
+    //  one else is connected) - connect messages from our earlier connections were skipped above
+    if(syncDoc && clientname == syncUser) {
+      // we've seen all of the history and it doesn't include our document, so upload it (when processItems is
+      //  done w/ history)
+      uploadPending = true;
+    }
+    else if(!isSyncActive() && clientname == syncUser) {
       sentPos = rcvdPos;  // for handling reconnect
       syncState = SYNC_CONNECTED;
       sendHist();  // send all history to server
@@ -648,9 +695,10 @@ void ScribbleSync::processItem(pugi::xml_node& node)
     if(mpage) {
       auto e = mpage->children().end();
       auto ii = std::find(mpage->children().begin(), e, mstroke);
-      item = new StrokeDeletedItem(mstroke, mpage, (ii != e && ++ii != e) ? *ii : NULL);
+      Element* successor = (ii != e && ++ii != e) ? *ii : NULL;
+      item = new StrokeDeletedItem(mstroke, mpage, successor);
       // remove any local undo items referring to deleted stroke
-      removeItems(mstroke, NULL);
+      removeItems(mstroke, NULL, successor);
       // update strokemap
       strokemap.erase(mstroke->uuid);
       // remove stroke from selection and recent strokes if necessary
@@ -667,9 +715,9 @@ void ScribbleSync::processItem(pugi::xml_node& node)
   }
   else if(nodename == "transform") {
     // StrokeTransformItem
-    if(mpage) {
-      std::vector<Dim> m = parseNumbersList(node.attribute("matrix").as_string(), 9);
-      std::vector<Dim> intscale = parseNumbersList(node.attribute("internalscale").as_string(), 2);
+    std::vector<Dim> m = parseNumbersList(node.attribute("matrix").as_string(), 9);
+    std::vector<Dim> intscale = parseNumbersList(node.attribute("internalscale").as_string(), 2);
+    if(mpage && m.size() >= 9 && intscale.size() >= 2) {
       // serialized as m[0], m[1], 0, m[2], m[3], 0, m[4], m[5], 1
       ScribbleTransform tf(Transform2D(m[0], m[1], m[3], m[4], m[6], m[7]), intscale[0], intscale[1]);
       item = new StrokeTransformItem(mstroke, mpage, tf);
@@ -704,9 +752,10 @@ void ScribbleSync::processItem(pugi::xml_node& node)
     p->document = scribbleDoc->document;
     pugi::xml_node pagenode = node.first_child();
     XmlStreamReader reader(pagenode);
-    SvgDocument* pagesvgdoc = SvgParser().parseXml(&reader);
-    if(p->loadSVG(pagesvgdoc)) {
-      item = new PageAddedItem(p, node.attribute("pagenum").as_int(), doc);
+    SvgDocument* pagesvgdoc = pagenode ? SvgParser().parseXml(&reader) : NULL;
+    if(pagesvgdoc && p->loadSVG(pagesvgdoc)) {
+      const int where = node.attribute("pagenum").as_int();
+      item = new PageAddedItem(p, std::max(0, std::min(where, doc->numPages())), doc);
       // hack to delete placeholder page used while waiting for connection; the problem is
       //  that there is too much code in ScribbleArea that assumes document will always have at least one
       //  page, but the proper initial state for opening a shared doc is to have no pages
@@ -725,6 +774,10 @@ void ScribbleSync::processItem(pugi::xml_node& node)
         strokemap[seqUUID] = s;
         s->uuid = seqUUID++;
       }
+    }
+    else {
+      SCRIBBLE_LOG("Invalid page received from whiteboard!");
+      delete p;
     }
   }
   else if(nodename == "delpage") {
@@ -777,7 +830,15 @@ void ScribbleSync::processItem(pugi::xml_node& node)
     // TODO: draw node.parent().attribute("user") next to stroke->bbox - just use QToolTip! Hide if user scrolls
     //if(stroke && cfg->Bool("syncShowUser"))
     delete item;
+    ensureOnePage();
   }
+}
+
+// deletes by two users can remove every page, but a document must always have one
+void ScribbleSync::ensureOnePage()
+{
+  if(scribbleDoc->document->pages.empty())
+    scribbleDoc->document->insertPage(scribbleDoc->generatePage(0), 0);
 }
 
 bool ScribbleSync::isSyncActive()
@@ -821,7 +882,7 @@ void ScribbleSync::sendHist(bool force)
         ss << "</undo>\n";
       if(hdr->uuid == 0)
         hdr->uuid = UndoHistory::newUuid();
-      ss << fstring("<undo uuid='%llu' pagenum='%d' user='%s'>", hdr->uuid, hdr->pageNum, syncUser.c_str());
+      ss << fstring("<undo uuid='%llu' pagenum='%d' user='%s'>", hdr->uuid, hdr->pageNum, xmlUser().c_str());
       history->redo();  // apply this item before serializing
     }
     else if(!item->isA(UndoHistoryItem::DISABLED_ITEM)) {
@@ -842,7 +903,7 @@ void ScribbleSync::sendHist(bool force)
         ss << "</undo>\n";
       if(hdr->uuid == 0)
         hdr->uuid = UndoHistory::newUuid();
-      ss << fstring("<undo uuid='%llu' user='%s'>", hdr->uuid, syncUser.c_str());
+      ss << fstring("<undo uuid='%llu' user='%s'>", hdr->uuid, xmlUser().c_str());
       if(tempss.size() > 0)
         ss.write(tempss.data(), tempss.size());
       tempss.truncate(0);
@@ -919,7 +980,7 @@ void ScribbleSync::sendDataStr(MemStream& ss)
 void ScribbleSync::sendViewBox(const DocViewBox& vb)
 {
   MemStream ss(256);
-  ss << fstring("<undo uuid='12' pagenum='-1' user='%s'>", syncUser.c_str());
+  ss << fstring("<undo uuid='12' pagenum='-1' user='%s'>", xmlUser().c_str());
   ss << fstring("<viewbox pagenum='%d' zoom='%f' left='%f' top='%f' right='%f' bottom='%f'/>",
             vb.pagenum, vb.zoom, vb.box.left, vb.box.top, vb.box.right, vb.box.bottom);
   ss << "</undo>\n";
@@ -938,7 +999,7 @@ void ScribbleSync::sendStrokeUpdate(const std::vector<Element*>& strokes)
   if(strokes.empty() || strokes.front()->uuid == 0 || !isSyncActive())
     return;
   MemStream ss(80 + strokes.size()*80);
-  ss << fstring("<undo uuid='11' pagenum='-1' user='%s'>", syncUser.c_str());
+  ss << fstring("<undo uuid='11' pagenum='-1' user='%s'>", xmlUser().c_str());
   for(const Element* s : strokes)
     ss << fstring("<updatestroke strokeuuid='%llu'  __comy='%f'/>", s->uuid, s->com().y);
   ss << "</undo>\n";
@@ -1117,9 +1178,6 @@ void ScribbleSync::onHttpResponse(HttpReqType type, HttpResponse& resp)
     sendSeq = 0;
     sendBuf.clear();
     sendInFlight.clear();
-    // see onConnected()
-    if(syncDoc)
-      startSession();
     httpPoll(true);
   }
   else if(type == HTTP_POLL) {
@@ -1158,6 +1216,7 @@ void ScribbleSync::onHttpError(HttpReqType type, const HttpResponse& resp)
     SCRIBBLE_LOG("Whiteboard access denied: %s", body.c_str());
     disconnectSync();
     userMessage(body.find("another location") != std::string::npos ? _("Disconnected: user connected from another location.")
+        : body.find("is full") != std::string::npos ? _("Disconnected: whiteboard is full.")
         : _("Error connecting to whiteboard. Please try again."), 2);
     return;
   }

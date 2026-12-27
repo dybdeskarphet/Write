@@ -196,8 +196,17 @@ void PageDeletedItem::undo()
   DocumentUndoItem::undo();
 }
 
+// pages added or deleted by other whiteboard users change the page's number
+static void updatePageNum(const Page* p, int& pagenum)
+{
+  const int n = p->getPageNum();
+  if(n >= 0)
+    pagenum = n;
+}
+
 void PageDeletedItem::redo()
 {
+  updatePageNum(p, pagenum);
   DocumentUndoItem::redo();
   document->deletePage(pagenum);
 }
@@ -211,6 +220,7 @@ void PageDeletedItem::discard(bool undone)
 
 void PageAddedItem::undo()
 {
+  updatePageNum(p, pagenum);
   DocumentUndoItem::undo();
   document->deletePage(pagenum);
 }

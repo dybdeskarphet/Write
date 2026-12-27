@@ -82,7 +82,8 @@ private:
   bool blockingClearUndone = false;
   volatile enum { SYNC_OFF=0, SYNC_CONNECTING, SYNC_CONNECTED, SYNC_DISCONNECTED } syncState;
 
-  bool syncDoc;
+  bool syncDoc;  // we are sharing our document, and server hasn't confirmed receiving it yet
+  bool uploadPending = false;
   bool deletePlaceholderPage;
   //int seqUUID;
   DocViewBox lastViewBox;  // last TX view box when master
@@ -129,12 +130,14 @@ private:
   void httpFinishSends(double timeout);
   bool sendBusy() const;
 
+  std::string xmlUser() const;
   void startSession();
   void disconnectSync();
   //void sendItem(UndoHistoryItem* item);
   void sendDataStr(MemStream& ss);
   Element* findStroke(const char* uuidstr);
-  void removeItems(Element* s, Page* p);
+  void removeItems(Element* s, Page* p, Element* successor = NULL);
+  void ensureOnePage();
   char* processItems(char* pbegin, char* pend);
   void processItem(pugi::xml_node& node);
   void updateStrokemap(UndoHistoryItem* item);
