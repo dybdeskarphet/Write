@@ -34,6 +34,8 @@ static constexpr int HTTP_IDLE_SECS = 60;
 // max bytes of history returned by a single poll request
 static constexpr size_t MAX_POLL_BYTES = 4 << 20;
 
+static const char* FULL_MSG = "<undo><accessdenied message='Whiteboard is full.'/></undo>\n";
+
 enum ConnKind { CONN_HTTP = 1, CONN_SWB = 2 };
 
 struct SWBConn
@@ -515,6 +517,16 @@ void SWBServer::run()
       }
     }
     doTimers();
+    // connections lost while sending leave their whiteboard; this can reveal further lost connections
+    for(bool again = true; again;) {
+      again = false;
+      for(auto& c : conns) {
+        if(c->dead && c->wb) {
+          leaveWhiteboard(c.get());
+          again = true;
+        }
+      }
+    }
     // reap closed connections
     conns.erase(std::remove_if(conns.begin(), conns.end(), [](const std::unique_ptr<SWBConn>& c){
       if(c->dead && c->pollWait) {
@@ -543,6 +555,11 @@ void SWBServer::acceptConns(int listenfd, int kind)
         acceptPausedUntil = Clock::now() + std::chrono::seconds(1);
       }
       return;
+    }
+    if(conns.size() >= opts.maxConns) {
+      log(1, "too many connections");
+      unet_close(fd);
+      continue;
     }
     // small whiteboard messages should go out immediately
     if(unet_set_flags(fd, UNET_NOBLOCK | (kind == CONN_SWB ? UNET_NODELAY : 0)) != 0) {
@@ -610,7 +627,7 @@ void SWBServer::flush(SWBConn* c)
       int e = unet_errno();
       if(unet_would_block(e)) return;
       log(1, "%s send error %d", c->remote.c_str(), e);
-      leaveWhiteboard(c);
+      // don't leave whiteboard here: we may be in the middle of broadcast(), and leaving broadcasts a message
       c->dead = true;
       return;
     }
@@ -765,8 +782,10 @@ void SWBServer::processSWB(SWBConn* c)
       log(3, "rcvd %d bytes of data from %s", int(c->dataBuf.size()), c->remote.c_str());
       Chunk data = std::make_shared<const std::string>(std::move(c->dataBuf));
       c->dataBuf = std::string();
-      if(c->wb)
+      if(c->wb && c->wb->canWrite(c->user))
         broadcast(c->wb, data);
+      else if(c->wb)
+        log(1, "%s: dropped data from %s for read-only whiteboard", c->remote.c_str(), c->user.c_str());
       continue;
     }
     size_t nl = in.find('\n', pos);
@@ -840,6 +859,12 @@ bool SWBServer::handleSWBCommand(SWBConn* c, const std::string& cmdstr)
     if(!c->wb || len < 0 || size_t(len) > opts.maxDataLen) {
       log(1, "%s: invalid /data (%s)", c->remote.c_str(), c->wb ? "bad length" : "not connected to whiteboard");
       closeConn(c, false);
+      return false;
+    }
+    if(c->wb->histSize + size_t(len) > opts.maxHistory) {
+      log(1, "%s: whiteboard %s is full", c->remote.c_str(), c->wb->name.c_str());
+      queue(c, FULL_MSG);
+      closeConn(c, true);
       return false;
     }
     c->expectData = size_t(len);
@@ -1141,11 +1166,18 @@ void SWBServer::handleRelayHTTP(SWBConn* c, HTTPRequest& req)
     long long seq = seqarg ? atoll(seqarg->c_str()) : 0;
     if(seqarg && seq <= pc->lastSeq) return reply(200, "", 2);  // duplicate
     if(seqarg) pc->lastSeq = seq;
-    log(3, "rcvd %d bytes of data from %s (HTTP)", int(req.body.size()), c->remote.c_str());
+    if(pc->wb->histSize + req.body.size() > opts.maxHistory) {
+      reply(403, FULL_MSG, 1);
+      removePollClient(pc);
+      return;
+    }
+    log(3,"rcvd %d bytes of data from %s (HTTP)", int(req.body.size()), c->remote.c_str());
     if(opts.dump && opts.logLevel >= 3)
       log(3, "rcvd from %s: %s", c->remote.c_str(), req.body.c_str());
-    if(!req.body.empty())
-      broadcast(pc->wb, std::make_shared<const std::string>(std::move(req.body)));
+    if(!req.body.empty() && !pc->wb->canWrite(pc->user))
+      log(1, "%s: dropped data from %s for read-only whiteboard", c->remote.c_str(), pc->user.c_str());
+    else if(!req.body.empty())
+      broadcast(pc->wb,std::make_shared<const std::string>(std::move(req.body)));
     return reply(200, "", 3);
   }
   if(cmd == "end") {
@@ -1281,6 +1313,10 @@ std::string SWBServer::handleHTTP(const std::string& method, const std::string& 
       wb->name = repo;
       wb->attribs = attribs;
       wb->token = randomToken();
+      // same interpretation of rxonly as client
+      const std::string rxonly = argStr(args, "rxonly");
+      if(!rxonly.empty() && strchr("1tTyY", rxonly[0]))
+        wb->writer = user;
       // delete if nobody connects
       wb->deletePending = true;
       wb->deleteAt = Clock::now() + std::chrono::seconds(SESSION_LIFETIME_SECS)
@@ -1321,6 +1357,8 @@ void SWBServer::doTimers()
     else if(c->kind == CONN_HTTP && !c->closing && !c->pollWait && c->outq.empty()
         && secsSince(c->lastActivity) > HTTP_IDLE_SECS)
       closeConn(c.get(), false);  // idle keep-alive connection (or incomplete request)
+    else if(c->kind == CONN_SWB && !c->closing && !c->wb && secsSince(c->lastActivity) > opts.joinTimeout)
+      closeConn(c.get(), false);  // never joined a whiteboard
   }
   // HTTP relay: answer polls w/ no new data before timeout; disconnect clients that stop polling
   std::vector<SWBPollClient*> expired;
@@ -1378,6 +1416,8 @@ static int serverUsage()
       "  --port=<port>          HTTP API port (default 7000); whiteboard data uses port + 1\n"
       "  --del-delay=<secs>     keep whiteboard this long after last user disconnects (default 60)\n"
       "  --send-timeout=<secs>  disconnect client if unable to send data for this long (default 60)\n"
+      "  --max-conns=<n>        max simultaneous connections (default 1024)\n"
+      "  --max-history=<MB>     max history kept for one whiteboard (default 1024)\n"
       "  --log-level=<level>    error, warn, info (default), or debug\n"
       "  --log-file=<file>      log to file instead of stderr\n"
       "  --dump                 log all data received (w/ --log-level=debug)\n"
@@ -1418,6 +1458,8 @@ int swbServerMain(int argc, char* argv[])
     else if(name == "port") opts.port = atoi(value.c_str());
     else if(name == "del-delay") opts.delDelay = atof(value.c_str());
     else if(name == "send-timeout") opts.sendTimeout = atof(value.c_str());
+    else if(name == "max-conns") opts.maxConns = size_t(std::max(1, atoi(value.c_str())));
+    else if(name == "max-history") opts.maxHistory = size_t(std::max(1, atoi(value.c_str()))) << 20;
     else if(name == "log-file") opts.logFile = value;
     else if(name == "log-level") {
       static const char* levels[] = {"error", "warn", "info", "debug"};

@@ -31,6 +31,9 @@ struct SWBServerOptions
   double pollTimeout = 25;  // HTTP relay: max time to hold poll request w/o new data
   double pollClientTimeout = 30;  // HTTP relay: client is disconnected if no request (or pending poll) for this long
   size_t maxDataLen = size_t(256) << 20;  // max length of single /data message
+  size_t maxHistory = size_t(1) << 30;  // max bytes of history kept for one whiteboard
+  size_t maxConns = 1024;  // max simultaneous connections (HTTP and relay)
+  double joinTimeout = 30;  // relay connection is closed if it doesn't join a whiteboard within this time
   // behind reverse proxy: use X-Remote-User header (if present) as user name and X-Real-IP or X-Forwarded-For as
   //  client address; server must only be reachable via proxy (e.g. host = 127.0.0.1), since headers can be forged
   bool trustProxy = false;
@@ -64,6 +67,8 @@ public:
     std::string name;
     std::string attribs;  // XML attributes for <swb> reply to /v1/openswb
     std::string token;
+    std::string writer;  // for read-only (rxonly) whiteboard: the only user whose data is accepted
+    bool canWrite(const std::string& user) const { return writer.empty() || writer == user; }
     std::vector<SWBConn*> clients;  // raw relay connections
     std::vector<SWBPollClient*> pollers;  // HTTP relay clients
     Clock::time_point deleteAt;  // valid if deletePending
