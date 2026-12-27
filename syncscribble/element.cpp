@@ -19,9 +19,13 @@ Element::Element(SvgNode* n)
 {
   if(isMultiStroke()) {
     if(node->hasClass("hyperref")) {
-      auto links = containerNode()->select("a");
-      if(!links.empty() && links.back() != n) {
-        SvgNode* a = links.back();
+      // only a direct child, which removeChild() can actually remove
+      SvgNode* a = NULL;
+      for(SvgNode* child : containerNode()->children()) {
+        if(child->type() == SvgNode::G && static_cast<SvgG*>(child)->groupType == SvgNode::A)
+          a = child;
+      }
+      if(a) {
         node->setAttr(SvgAttr("xlink:href",
             a->getStringAttr("xlink:href", ""), SvgAttr::XMLSrc | SvgAttr::NoSerialize));
         containerNode()->removeChild(a);
@@ -316,14 +320,14 @@ std::vector<PenPoint> Element::toPenPoints()
       pts.emplace_back(pt2, dr2, Path2D::LineTo);
     }
   }
-  else if(node->hasClass(CHISEL_PEN_CLASS)) {
+  else if(node->hasClass(CHISEL_PEN_CLASS) && path.size() >= 3) {
     pts.reserve(path.size()/7 + 1);
     // for the round pen, we avoid assumptions about how exactly the arc is constructed, but for chisel pen
     //  we just read points directly
     Point p = (path.point(0) + path.point(2))/2;
     Point dr(0, (path.point(2) - path.point(0)).y);
     pts.emplace_back(p, dr, Path2D::MoveTo);
-    for(int ii = 0; ii < path.size(); ii += 7) {
+    for(int ii = 0; ii + 5 < path.size(); ii += 7) {
       p = (path.point(ii+3) + path.point(ii+5))/2;
       dr.y = (path.point(ii+5) - path.point(ii+3)).y;
       pts.emplace_back(p, dr, Path2D::LineTo);
@@ -387,32 +391,40 @@ bool Element::freeErase(const Point& prevpos, const Point& pos, Dim radius)
     Image* image = imagenode->image();
     Rect bounds = imagenode->viewport(); //bounds();
     unsigned int* pixels = image->pixels();
+    if(!pixels)  // image which could not be decoded
+      return false;
 
     const int hpixels = image->width;
     const int vpixels = image->height;
-    const Dim sx = bounds.width()/hpixels;
-    const Dim sy = bounds.height()/vpixels;
+    // only srcRect (in pixels) is shown for a cropped image
+    const Rect src = imagenode->srcRect.isValid() ? imagenode->srcRect : Rect::wh(hpixels, vpixels);
+    const Dim sx = bounds.width()/src.width();
+    const Dim sy = bounds.height()/src.height();
 
-    Transform2D tf = node->getTransform() * Transform2D(sx, 0, 0, sy, bounds.left, bounds.top);
+    Transform2D tf = node->getTransform()
+        * Transform2D(sx, 0, 0, sy, bounds.left - sx*src.left, bounds.top - sy*src.top);
 
     const Dim radius2 = radius*radius;
     // translate pos to a pixel position
     const Rect r = tf.inverse().mapRect(Rect::corners(prevpos, pos).pad(radius));
-    const int x0 = std::max(int(r.left + 0.5), 0);
-    const int x1 = std::min(int(r.right + 0.5), hpixels-1);
-    const int y0 = std::max(int(r.top + 0.5), 0);
-    const int y1 = std::min(int(r.bottom + 0.5), vpixels-1);
+    const int x0 = std::max(int(r.left + 0.5), std::max(int(src.left), 0));
+    const int x1 = std::min(int(r.right + 0.5), std::min(int(src.right + 0.5), hpixels) - 1);
+    const int y0 = std::max(int(r.top + 0.5), std::max(int(src.top), 0));
+    const int y1 = std::min(int(r.bottom + 0.5), std::min(int(src.bottom + 0.5), vpixels) - 1);
     for(int y = y0; y <= y1; y++) {
       for(int x = x0; x <= x1; x++)
         // only clear alpha ... clearing RGB too (to black) gives ugly border due to GL_LINEAR interpolation
-        if(distToSegment2(prevpos, pos, tf.map(Point(x + 0.5, y + 0.5))) < radius2)  //Point((x + 0.5)/sx + bounds.left, (y + 0.5)/sy + bounds.top)) < radius2)
+        if((pixels[y*hpixels + x] & Color::A)
+            && distToSegment2(prevpos, pos, tf.map(Point(x + 0.5, y + 0.5))) < radius2) {
           pixels[y*hpixels + x] &= ~Color::A;
+          touched = true;
+        }
     }
-    touched = true;
 
     // we assume caller will set dirty rect, so we don't have to redraw whole image
     //node->setDirty(SvgNode::PIXELS_DIRTY);
-    image->invalidate();
+    if(touched)
+      image->invalidate();
   }
   return touched;
 }
@@ -629,7 +641,7 @@ void Element::serializeAttr(SvgWriter* writer)
   if(isHyperRef()) {
     const char* s = href();
     SvgG* a = new SvgG(SvgNode::A);
-    a->setAttr("xlink:href", s);
+    a->setAttr("xlink:href", s ? s : "");  // missing in damaged or foreign files
     // add target="_top" since html <object>s are considered iframes, so default behavior would be to only
     //  replace <object> content rather than navigate (whole tab/window) to link target
     if(s && s[0] != '#')

@@ -405,6 +405,7 @@ void ScribbleDoc::resetDocPrefs()
 {
   delete cfg;
   cfg = new ScribbleConfig(globalCfg);   //cfg->set("bookmarkSerialNum", n);
+  loadConfig(false);  // views keep a pointer to the config
 }
 
 void ScribbleDoc::doUndoRedo(bool redo)

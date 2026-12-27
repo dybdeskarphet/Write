@@ -220,7 +220,8 @@ void ScribbleArea::roundZoom(Dim px, Dim py)
     return;
   Dim xborder = cfg->Float("horzBorder");
   // use page under center of gesture for snapping to width, height
-  int pagenum = dimToPageNum(screenToDim(Point(px, py)));
+  // below last page, dimToPageNum() returns numPages()
+  int pagenum = std::min(dimToPageNum(screenToDim(Point(px, py))), numPages() - 1);
   Dim wzoom = (getViewWidth() - 2*xborder)/page(pagenum)->width()/preScale;
   Dim hzoom = getViewHeight()/page(pagenum)->height()/preScale;
   Dim zoom = mZoom;

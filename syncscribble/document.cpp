@@ -452,7 +452,9 @@ Document::loadresult_t Document::loadBgzDoc(IOStream* instrm)
       doc.load(footerstrm);
       // load page sizes
       pugi::xml_node pg = doc.child("defs").find_child_by_attribute("id", "write-pages").first_child();
-      if(pg) {
+      // index must have blocks for header, each page, and footer (and end of footer)
+      const size_t npages = std::distance(pg.parent().children().begin(), pg.parent().children().end());
+      if(pg && blockInfo.size() >= npages + 3) {
         // we need to store block index in Page since page number could change due to page insert or delete
         int blockidx = 1;
         for(; pg; pg = pg.next_sibling())
