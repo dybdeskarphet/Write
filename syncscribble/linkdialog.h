@@ -10,6 +10,7 @@ class TextEdit;
 
 class LinkDialog : public Dialog
 {
+  friend class ScribbleTest;
 public:
   LinkDialog(ScribbleDoc* sd);
   void bookmarkSelected(Element* b);
@@ -21,6 +22,7 @@ private:
   ColorEditBox* penColorPicker;
   ScribbleDoc* scribbleDoc;
   TextEdit* hrefEdit;
+  std::string bookmarkHref;  // link set by choosing a bookmark
   std::unique_ptr<BookmarkSelect> bookmarkSelect;
 };
 

@@ -338,6 +338,10 @@ void DocumentList::setup(Window* parent, Mode_t mode, const char* exts, bool can
 {
   fileExts = (exts && exts[0]) ? exts : (docFileExt + " svgz svg html htm").c_str();
   currMode = mode;
+  // start in document folder, even if another folder was visited, e.g., to pick an image
+  const FSPath docFolder(ScribbleApp::cfg->String("currFolder", ""));
+  if(isDocumentFolder() && !docFolder.isEmpty() && docFolder.exists())
+    currDir = docFolder;
   bool chooseOnly = mode == CHOOSE_DOC || mode == CHOOSE_IMAGE;
 
   // show/hide buttons depending on mode
@@ -361,6 +365,13 @@ void DocumentList::setup(Window* parent, Mode_t mode, const char* exts, bool can
   //svgGui->showWindow(this, parent, true, SDL_WINDOW_RESIZABLE|SDL_WINDOW_UTILITY);
 
   refresh();
+}
+
+// true if choosing a document to work on, not, e.g., an image to insert or somewhere to export to
+bool DocumentList::isDocumentFolder() const
+{
+  return currMode == OPEN_DOC
+      || (currMode == SAVE_DOC && fileExts.find(docFileExt) != std::string::npos);
 }
 
 void DocumentList::refresh()
@@ -543,7 +554,8 @@ void DocumentList::setCurrDir(const char* path)
     scrollWidget->scrollTo(Point(0, 0));
   currDir = pathinfo;
   // previously, we updated currFolder when opening doc, but that meant drag and drop changed startup folder
-  ScribbleApp::cfg->set("currFolder", currDir.c_str());
+  if(isDocumentFolder())
+    ScribbleApp::cfg->set("currFolder", currDir.c_str());
 
   // update breadcrumbs
   bool ok = true;

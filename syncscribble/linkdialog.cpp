@@ -72,9 +72,11 @@ LinkDialog::LinkDialog(ScribbleDoc* sd) : Dialog(createDialogNode()), scribbleDo
 void LinkDialog::bookmarkSelected(Element* b)
 {
   std::string id(b ? b->nodeId() : "");
-  if(!id.empty())
-    hrefEdit->setText(("#" + id).c_str());
-  else
+  if(!id.empty()) {
+    bookmarkHref = "#" + id;
+    hrefEdit->setText(bookmarkHref.c_str());
+  }
+  else if(hrefEdit->text() == bookmarkHref)  // don't erase a URL typed by user
     hrefEdit->setText("");  //"<bookmark>"
   updateAcceptEnabled();
 }
