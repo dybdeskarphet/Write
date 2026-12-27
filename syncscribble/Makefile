@@ -361,6 +361,7 @@ TEST_SOURCES = \
   ../scribbletest/redrawcheck.cpp \
   ../scribbletest/swbservertest.cpp \
   ../scribbletest/filetest.cpp \
+  ../scribbletest/regresstest.cpp \
   ../scribbletest/textedittest.cpp \
   ../scribbletest/strokebuildertest.cpp \
   ../scribbletest/svgtest.cpp \
