@@ -13,8 +13,9 @@ Page templates and PDF import (`pdf2write.sh`): [styluslabs/templates](https://g
 
 Checkout: `git clone --recurse-submodules https://github.com/styluslabs/Write`
 
-To build executable `syncscribble/Release/Write`:
-* Linux: `cd syncscribble && make USE_SYSTEM_SDL=1`; On Debian/Ubuntu, `apt install build-essential libsdl2-dev`.  Copy fonts from scribbleres/fonts to syncscribble/Release before running Write.
+To build executable `syncscribble/build/Release/Write`:
+* Linux: `cd syncscribble && make DEBUG=0`; on Debian/Ubuntu, `apt install build-essential libx11-dev libxi-dev libxext-dev libxcursor-dev libxrandr-dev libgl-dev libopengl-dev libglx-dev libcurl4-openssl-dev`.  Copy fonts from scribbleres/fonts to the folder of the executable before running Write.
+* Nix: `nix build` in a clone with submodules, then run `result/bin/Write`
 * Android (on Linux): `cd syncscribble/android && ./gww installRelease`; to install Android SDK and NDK, run `gww --install-sdk`
 * iOS:
  * build SDL: `cd SDL && git checkout write-mac && make -f ../scribbleres/SDL-Makefile.ios`

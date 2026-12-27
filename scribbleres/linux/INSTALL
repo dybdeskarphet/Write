@@ -1,6 +1,9 @@
 Make sure your graphics driver is up-to-date, then run ./setup.sh
-This script will install the SDL2 library required by Write and
-create a desktop entry.
+This script checks that the X11 and OpenGL libraries required by
+Write are installed and creates a desktop entry.
+
+For HTTPS (needed by some whiteboard servers), libcurl must also be
+installed.
 
 If Write's interface appears too small (or too large), enable
 advanced preferences and enter the actual DPI (= horizontal
