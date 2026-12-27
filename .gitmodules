@@ -24,7 +24,7 @@
 	ignore = untracked
 [submodule "ugui"]
 	path = ugui
-	url = https://github.com/styluslabs/ugui.git
+	url = https://github.com/dybdeskarphet/ugui.git
 	ignore = untracked
 [submodule "scribbletest"]
 	path = scribbletest
