@@ -4,8 +4,8 @@ name: Write CI
 # - no SDL: all platforms use ugui platform layers (ugui/platforms/)
 # - fetch-depth: 0 since package version / filename uses commit count (GITCOUNT in Makefile)
 # - Windows build disabled until the Windows platform layer (ugui/platforms/winmain.cpp) has been tested
-# - a push or manual run on master that builds on all (enabled) platforms updates the "nightly" pre-release
-#  (job nightly)
+# - a push or manual run on master that passes the tests (write-tests.yml) and builds on all (enabled)
+#  platforms updates the "nightly" pre-release (job nightly)
 
 on:
   push:
@@ -20,6 +20,12 @@ on:
         default: false
 
 jobs:
+  tests:
+    name: Tests
+    uses: ./.github/workflows/write-tests.yml
+    with:
+      tmate: ${{ inputs.tmate == true }}
+
   linux-build:
     runs-on: ubuntu-22.04
     steps:
@@ -124,7 +130,7 @@ jobs:
   #  that finished after it).  The tag is pushed w/ GITHUB_TOKEN, which starts no workflow.
   nightly:
     name: Nightly release
-    needs: [linux-build, android-build]
+    needs: [tests, linux-build, android-build]
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     permissions:

@@ -7,10 +7,12 @@ name: Write tests
 # - redraw tests are run a second time w/ GL renderer (Mesa llvmpipe via EGL surfaceless context)
 
 on:
-  push:
-    branches: [ "master" ]
-  pull_request:
-    branches: [ "master" ]
+  # run as part of Write CI (write-ci.yml) for pushes and pull requests, so the nightly can wait for it
+  workflow_call:
+    inputs:
+      tmate:
+        type: boolean
+        default: false
   workflow_dispatch:  # for manual run
     inputs:
       tmate:
