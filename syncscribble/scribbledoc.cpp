@@ -776,6 +776,9 @@ void ScribbleDoc::openURL(const char* url)
     else
 #if PLATFORM_OSX
       ScribbleApp::openURL(("file:///" + urlEncode(urlfile.path.c_str())).c_str());
+#elif PLATFORM_ANDROID
+      // Android doesn't allow passing file:// URLs to other apps; a plain path is shared w/ FileProvider
+      ScribbleApp::openURL(urlfile.path.c_str());
 #else
       ScribbleApp::openURL(("file:///" + urlfile.path).c_str());
 #endif

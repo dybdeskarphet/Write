@@ -196,8 +196,10 @@ JNI_FN(void, jniInsertImage)(JNIEnv* env, jclass, jobject jbitmap, jstring jmime
   if(AndroidBitmap_lockPixels(env, jbitmap, (void**)&pixels) >= 0) {
     // image is placed on clipboard and user is shown message
     auto imgfmt = (mimetype && strcasestr(mimetype, "jpeg")) ? Image::JPEG : Image::PNG;
-    ScribbleApp::insertImageSync(Image::fromPixels(info.width, info.height, pixels, imgfmt), fromintent);
+    Image img = Image::fromPixels(info.width, info.height, pixels, imgfmt);
     AndroidBitmap_unlockPixels(env, jbitmap);
+    img.unpremultiply();  // Android bitmaps have premultiplied alpha
+    ScribbleApp::insertImageSync(std::move(img), fromintent);
   }
   env->ReleaseStringUTFChars(jmimetype, mimetype);
 }
